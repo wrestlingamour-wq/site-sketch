@@ -434,7 +434,7 @@ function solveAxes(pw){AXG=[new Map(),new Map()];const W=S.walls.filter(w=>!w.ro
     for(const e of E)if(e.w.lk&&e.w.len>0&&e.o!=='D'){cl.get(f(e.a)).lk=1;cl.get(f(e.b)).lk=1}
     const C=[...cl.keys()],ci=new Map(C.map((r,i)=>[r,i])),cur=C.map(r=>cl.get(r).s/cl.get(r).n),cof=i=>ci.get(f(i));
     const g=C.map(()=>-1),off=C.map(()=>0),adj=C.map(()=>[]);
-    for(const e of E)if(e.o===ser&&e.w.len>0){const A=cof(e.a),B=cof(e.b);if(A===B)continue;const d0=P[e.b][ax]-P[e.a][ax],d=(Math.sign(d0)||1)*e.w.len*K;adj[A].push([B,d]);adj[B].push([A,-d])}
+    for(const e of E)if(e.o===ser&&e.w.len>0){const A=cof(e.a),B=cof(e.b);if(A===B)continue;const d0=P[e.b][ax]-P[e.a][ax];let sg=e.w.sd&&e.w.sd[0]===ser?+e.w.sd.slice(1):0;if(sg!==1&&sg!==-1){sg=Math.sign(d0)||1;e.w.sd=ser+sg}const d=sg*e.w.len*K;adj[A].push([B,d]);adj[B].push([A,-d])}
     let G=0;for(let i=0;i<C.length;i++){if(g[i]>=0)continue;g[i]=G;const q=[i];while(q.length){const u=q.pop();for(const [v,d] of adj[u])if(g[v]<0){g[v]=G;off[v]=off[u]+d;q.push(v)}}G++}
     const A=Array.from({length:G},()=>new Array(G).fill(0)),bv=new Array(G).fill(0);
     const add=(i,j,wt,t)=>{A[i][i]+=wt;bv[i]+=wt*t;if(j>=0){A[j][j]+=wt;A[i][j]-=wt;A[j][i]-=wt;bv[j]-=wt*t}};
@@ -718,7 +718,9 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);P.set(e.
   if(tool==='kit'&&g&&g.t!=='unit'&&g.t!=='seg')return;
   if(tool==='elec'&&g&&g.t!=='item')return;
   if(tool==='op'&&g&&g.t!=='oend'&&g.t!=='obody')return;
-  if(g){drag={...g,O:S.walls.map(w=>({...w})),N:S.notes.map(n=>({...n})),Q:S.ops.map(o=>({...o})),U:S.units.map(u=>({...u})),I:S.items.map(i=>({...i})),w0:S2W(e.offsetX,e.offsetY),rec:false};if(g.t==='wall')drag.i=S.walls.indexOf(g.w);if(g.t==='note')drag.ni=S.notes.indexOf(g.n);return}
+  if(g){const lkW=w=>!w.room&&w.len>0,atP=(x,y)=>S.walls.filter(w=>(w.x1===x&&w.y1===y)||(w.x2===x&&w.y2===y));
+    if(g.t==='pt'){const ws=atP(g.x0,g.y0);g.lock=ws.length>0&&ws.every(lkW)}else if(g.t==='wall'&&g.w&&lkW(g.w)){const nb=[...atP(g.w.x1,g.w.y1),...atP(g.w.x2,g.w.y2)].filter(w=>w!==g.w);g.lock=nb.length>0&&nb.every(lkW)}
+    drag={...g,O:S.walls.map(w=>({...w})),N:S.notes.map(n=>({...n})),Q:S.ops.map(o=>({...o})),U:S.units.map(u=>({...u})),I:S.items.map(i=>({...i})),w0:S2W(e.offsetX,e.offsetY),rec:false};if(g.t==='wall')drag.i=S.walls.indexOf(g.w);if(g.t==='note')drag.ni=S.notes.indexOf(g.n);return}
   if(tool==='room'||tool==='wall'){const [x,y]=snapPt(...S2W(e.offsetX,e.offsetY));draft={x1:x,y1:y,x2:x,y2:y}}
 });
 cv.addEventListener('pointermove',e=>{if(!P.has(e.pointerId))return;P.set(e.pointerId,[e.offsetX,e.offsetY]);
@@ -728,6 +730,7 @@ cv.addEventListener('pointermove',e=>{if(!P.has(e.pointerId))return;P.set(e.poin
   if(ink){const q=S2W(e.offsetX,e.offsetY),l=ink[ink.length-1];if(Math.hypot(q[0]-l[0],q[1]-l[1])*view.k>2){ink.push(q);draw()}return}
   if(!moved)return;
   if(drag&&drag.t==='seg')return;
+  if(drag&&drag.lock){if(!drag.told){drag.told=1;hint.textContent='Measured walls are locked in place. Tap a wall or gap to change its number.'}return}
   if(drag){if(!drag.rec){snap();drag.rec=true;sel=null}
     const [x,y]=S2W(e.offsetX,e.offsetY),dx=G(x-drag.w0[0]),dy=G(y-drag.w0[1]);
     if(drag.t==='item'){const it=drag.it;it.wall=null;it.x=x;it.y=y;draw();return}
@@ -1272,8 +1275,9 @@ function openNote(n,isNew){
 }
 
 document.getElementById('more').onclick=()=>{
-  open(`<div class="menu"><button id="lzr">Laser meter (Bluetooth)<span id="lzs" style="float:right;color:var(--mute);font-size:14px"></span></button><button id="det">Plan details</button><button id="stg">Settings (logo, drawn by)</button><button id="pdf">Download PDF drawing</button><button id="img">Save as image</button><button id="txt">Copy measurements as text</button><button id="new" style="color:var(--pink)">Clear plan</button></div>`);
+  open(`<div class="menu"><button id="lzr">Laser meter (Bluetooth)<span id="lzs" style="float:right;color:var(--mute);font-size:14px"></span></button><button id="det">Plan details</button><button id="stg">Settings (logo, drawn by)</button><button id="pdf">Download PDF drawing</button><button id="img">Save as image</button><button id="txt">Copy measurements as text</button><button id="dbg">Copy plan data for Claude</button><button id="new" style="color:var(--pink)">Clear plan</button></div>`);
   document.getElementById('img').onclick=shot;document.getElementById('lzr').onclick=openLaser;document.getElementById('lzs').textContent=LZ.dev?'connected':'';document.getElementById('pdf').onclick=exportPDF;document.getElementById('det').onclick=()=>details(null);document.getElementById('stg').onclick=openSettings;
+  document.getElementById('dbg').onclick=async e=>{const t=JSON.stringify({v:1,plan:S,undo:hist.slice(-25)});try{await navigator.clipboard.writeText(t);e.target.textContent='Copied ✓ Paste it to Claude'}catch(_){open('<h2>Plan data</h2><p>Select all and copy, then paste it to Claude.</p><textarea style="width:100%;height:50vh;font-size:11px">'+esc(t)+'</textarea>')}};
   document.getElementById('txt').onclick=async e=>{
     const lines=[S.name,''];const RM=refsMake();S.walls.forEach((w,i)=>lines.push(`Wall ${RM.get(w)}: ${fmt(w.len)}`));
     if(S.items.length){const rf=refsItems();lines.push('','Electrical:');const RL2=roomsList();S.items.forEach(it=>lines.push(`${rf.get(it)} ${EL[it.k].n} (${roomOf('item',it,RL2)||'not in a room'})${it.h!=null?' @ '+it.h+'mm':''}${it.note?' — '+it.note:''}`))}

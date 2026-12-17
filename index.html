@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Site sketch</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0a2540"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
 <meta name="claude:search" content="A measured floor plan sketcher for phones. Keep a list of plans synced to your account. Connect a Bluetooth laser meter. Sketch walls freehand with a pen or finger and they straighten up, or drop in room boxes; tap each wall to enter its measured length, drop in single doors, double doors, windows, kitchen units and electrical points (sockets, switches, detectors) with plan symbols and sizes, and add notes. Dimensions show on the drawing and room areas are worked out. Blueprint-style dark blue canvas, like a digital site survey or measuring app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -157,6 +158,9 @@ if(!window.claude){(()=>{
   window.SS_STANDALONE=true;
   window.claude={use:async n=>n==='assets'?assets:n==='downloads'?downloads:null};
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  addEventListener('load',()=>{if(navigator.maxTouchPoints>0&&innerWidth>=900&&Math.min(screen.width,screen.height)<700){const b=document.createElement('div');
+    b.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99;background:#f5c400;color:#071a2e;font:600 34px/1.3 sans-serif;padding:24px 28px';
+    b.innerHTML='Chrome is showing the desktop version, so everything looks tiny. Tap Chrome’s ⋮ menu and untick <b>Desktop site</b>. <span style="text-decoration:underline;margin-left:12px">Hide</span>';b.onclick=()=>b.remove();document.body.appendChild(b)}});
 })()}
 </script>
 <script>
@@ -1030,10 +1034,12 @@ function openWall(w){
   const i=S.walls.indexOf(w)+1,dir=w.y1===w.y2?'horizontal':w.x1===w.x2?'vertical':'angled';
   open(`<h2>Wall ${refsMake().get(w)||i}</h2><p>${dir} · enter in ${S.unit==='ft'?"ft-in, e.g. 10' 6 1/2\"":S.unit}</p>${w.len==null&&w.auto!=null?`<p class="calc">${w.autoEst?'Estimated':'Worked out'} from the other walls: ${w.autoEst?'≈ ':''}${fmt(w.auto)}. Type a measurement to override.</p>`:''}
   <input class="big" id="v" inputmode="${S.unit==='ft'?'text':'decimal'}" autocomplete="off" value="${esc(editVal(w.len))}" placeholder="${S.unit==='ft'?'0\' 0"':'0'}">
+  <label style="display:block;margin-top:10px;font-size:14px;color:var(--mute)">Ceiling height at this wall (mm) · blank = plan's ${CEIL()}<input class="big" id="wch" inputmode="decimal" autocomplete="off" style="font-size:20px" value="${w.ch||''}" placeholder="${CEIL()}"></label>
   <div class="row"><button class="go" id="nx">Save &amp; next</button><button id="ok">Save</button></div>
   <div class="row"><button class="bad" id="del">Delete wall</button>${w.room?'<button class="bad" id="delr">Delete room</button>':''}</div>`);
   const v=document.getElementById('v');setTimeout(()=>{v.focus();v.select()},50);
-  const commit=()=>{const n=parse(v.value);if(Number.isNaN(n)){v.style.borderColor='#ff5c8a';return false}if(n!==w.len){snap();w.len=n;w.lk=0;for(const o of S.ops)if(o.wall===w.id&&o.am&&o.bm&&n!=null&&Math.abs(o.a+o.len+o.b-n)>1)o.bm=false;reconcile(w);toScale(w);save()}return true};
+  const commit=()=>{const n=parse(v.value);if(Number.isNaN(n)){v.style.borderColor='#ff5c8a';return false}
+    {const c=parseFloat(document.getElementById('wch').value),c2=c>0?Math.round(c):undefined;if(c2!==w.ch){snap();if(c2&&c2!==CEIL())w.ch=c2;else delete w.ch;save()}}if(n!==w.len){snap();w.len=n;w.lk=0;for(const o of S.ops)if(o.wall===w.id&&o.am&&o.bm&&n!=null&&Math.abs(o.a+o.len+o.b-n)>1)o.bm=false;reconcile(w);toScale(w);save()}return true};
   document.getElementById('ok').onclick=()=>{if(commit())close()};
   document.getElementById('nx').onclick=()=>{if(!commit())return;const nx=S.walls.find(x=>x.len==null&&(x.auto==null||x.autoEst));if(nx){sel={k:'wall',o:nx};draw();openWall(nx)}else close()};
   v.onkeydown=e=>{if(e.key==='Enter')document.getElementById('nx').click()};
@@ -1051,7 +1057,7 @@ function openOp(o,isNew){
   <div class="two">${inp('ow','Width',o.len)}${inp('oh','Height',o.h)}</div>
   <h3 id="vh">Height position</h3>
   <div class="two"><span id="vsl">${inp('vs','Floor to sill',o.sill??(o.spec&&o.spec.sill?+o.spec.sill:null))}</span>${inp('vb','Head to ceiling',o.bulk)}</div>
-  <div class="one">${inp('vc','Ceiling height (plan)',S.ceil||2400)}</div>
+  <div class="one">${inp('vc','Ceiling height (this wall)',w.ch||CEIL())}</div>
   <p id="vcalc" class="calc"></p>
   <h3>Position on wall</h3>
   <div class="two">${fa?ga+gb:gb+ga}</div>
@@ -1114,7 +1120,7 @@ function openOp(o,isNew){
   $('ok').onclick=()=>{if(!vcalc())return;const r=solve(),h=parse(oh.value);if(Number.isNaN(h)){oh.style.borderColor='#ff5c8a';return}if(r.err){live();return}
     if(!isNew)snap();{const isW=ty==='window';let sl=isW?pv(VS):0,hh=h,bk=pv(VB),cc=pv(VC);const vals={sl,hh,bk,cc},miss=Object.keys(vals).filter(k=>vals[k]==null&&(isW||k!=='sl'));
       if(miss.length===1){const m=miss[0];if(m==='cc')cc=(sl||0)+hh+bk;else if(m==='sl')sl=cc-hh-bk;else if(m==='hh')hh=cc-(sl||0)-bk;else bk=cc-(sl||0)-hh}
-      if(cc>0)S.ceil=cc;o.sill=isW?sl:null;o.bulk=bk;if(hh!=null)oh.value=hh;if(o.spec){delete o.spec.sill;delete o.spec.head}}
+      if(cc>0){if(!S.ceil&&!w.ch)S.ceil=cc;else if(cc!==(S.ceil||CEIL()))w.ch=cc;else delete w.ch}o.sill=isW?sl:null;o.bulk=bk;if(hh!=null)oh.value=hh;if(o.spec){delete o.spec.sill;delete o.spec.head}}
     o.len=r.v.W;o.h=parse(oh.value);o.a=r.v.A;o.b=r.v.B;o.am=!!(F.A.value.trim()&&(DT.A||o.am));o.bm=!!(F.B.value.trim()&&(DT.B||o.bm));o.est=false;w.len=r.v.T;{const c={};for(const [k2,v] of Object.entries(SP))if(v!==''&&v!=null)c[k2]=v;if(Object.keys(c).length)o.spec=c;else delete o.spec}o.type=ty;o.f=f;lastOp=ty;reconcile(w);toScale(w);save();close()};
   for(const el of [oh,...Object.values(F)])el.onkeydown=e=>{if(e.key==='Enter')$('ok').click()};
   $('del').onclick=()=>{snap();S.ops=S.ops.filter(x=>x!==o);save();close()};
@@ -1211,7 +1217,7 @@ function openItem(it,isNew,orig,szIn){if(orig){const view0=it;it=orig;var pre=vi
   if(W0){[nA,nB]=sides(W0);Lm=W0.len??(W0.auto!=null&&!W0.autoEst?W0.auto:null);const mk=(id,lab)=>`${lab} to centre<input class="big" id="${id}" inputmode="decimal" autocomplete="off" style="font-size:22px">`;
     const fa=['Left','Top'].includes(nA);$(fa?'lA':'lB').innerHTML=mk('pa',nA);$(fa?'lB':'lA').innerHTML=mk('pb',nB);iA=$('pa');iB=$('pb');
     iA.value=Math.round(pre?.s??it.s);if(Lm!=null)iB.value=Math.round(Lm-(pre?.s??it.s));iA.dataset.v=iA.value;iB.dataset.v=iB.value}
-  ich.value=S.ceil||2400;ih.value=(pre?pre.h:it.h)??'';{const hv=parseFloat(ih.value);ic.value=hv>=0?Math.round((S.ceil||2400)-hv):''}ih.placeholder=EL[k].ceil?'Ceiling':'';inn.value=(pre?pre.note:it.note)||'';if(pre)sz=szIn?{...szIn}:sz;szTxt();
+  ich.value=CEIL();ih.value=(pre?pre.h:it.h)??'';{const hv=parseFloat(ih.value);ic.value=hv>=0?Math.round(CEIL()-hv):''}ih.placeholder=EL[k].ceil?'Ceiling':'';inn.value=(pre?pre.note:it.note)||'';if(pre)sz=szIn?{...szIn}:sz;szTxt();
   sheet.querySelectorAll('.chips').forEach(c=>c.onclick=e=>{const b=e.target.closest('button');if(!b)return;const old=EL[k];k=b.dataset.k;
     sheet.querySelectorAll('.chips button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.k===k));if(ih.value===''||+ih.value===old.h)ih.value=EL[k].h??'';ih.placeholder=EL[k].ceil?'Ceiling':'';if(!sz||(old.sz&&sz.w===old.sz.w&&sz.h===old.sz.h&&sz.d===old.sz.d))sz=null;szTxt()});
   let lastH='ih',lastS='pa';
@@ -1307,7 +1313,7 @@ function elevRun(w,face){const n=faceN(w,face),ori=wOri(w),run=[{w,f:face}],seen
     const g=wallInfo(v),fv=(g.ix*n[0]+g.iy*n[1])>0?0:1;if(faceRoomKey(v,fv)!==rk)continue;run.push({w:v,f:fv});seen.add(v);grow=true}}
   return run}
 function elevData(w,face){return elevDataRun(elevRun(w,face))}
-function elevDataRun(run){const w0=run[0].w,g0=wallInfo(w0),n=faceN(w0,run[0].f),ux=g0.ux,uy=g0.uy,H=S.ceil||2400;
+function elevDataRun(run){const w0=run[0].w,g0=wallInfo(w0),n=faceN(w0,run[0].f),ux=g0.ux,uy=g0.uy,H=w0.ch||CEIL();
   const segs=run.map(r=>{const g=wallInfo(r.w),sc=wsc(r.w,g.L),Lmm=g.L/sc,sg=Math.sign(g.ux*ux+g.uy*uy)||1,mid=((r.w.x1+r.w.x2)/2)*ux+((r.w.y1+r.w.y2)/2)*uy;return {...r,g,sc,Lmm,sg,mid}}).sort((a,b)=>a.mid-b.mid);
   let off=0;for(const sgm of segs){sgm.off=off;off+=sgm.Lmm}const Lmm=off,flip=(n[1]*ux-n[0]*uy)<0,X=v=>flip?Lmm-v:v;
   const E=[],known=segs.every(q=>q.w.len!=null||(q.w.auto!=null&&!q.w.autoEst));
@@ -1617,9 +1623,9 @@ async function exportPDF(){
   if(S.items.length){head('M&E SCHEDULE (ELECTRICAL & HEATING)');const ws=[12,22,25,19,PWd-78];col(['Ref','Item','Wall: L / R','Floor / C','Size W×H×D / note'],ws,1);
     for(const [gk,gi] of grp(S.items,it=>roomOf('item',it,RL))){sub(gk);for(const it of gi){const E=EL[it.k];if(!E)continue;if(y>PH-M-TBH-8){pdf.addPage('a3','landscape');y=M+8}const p=itemPos(it);let loc='In room';
       if(p.w){const sd=sides(p.w),Lm2=p.w.len??(p.w.auto!=null&&!p.w.autoEst?p.w.auto:null);loc=ref.get(p.w)+': '+sd[0][0]+Math.round(it.s)+(Lm2!=null?' / '+sd[1][0]+Math.round(Lm2-it.s):' (~)')}
-      const zz=it.sz;col([ref.get(it),E.n,loc,E.ceil&&it.h==null?'Ceiling':it.h!=null?Math.round(it.h)+' / C'+Math.round((S.ceil||2400)-it.h):'',(zz?`${zz.w||'?'}×${zz.h||'?'}×${zz.d||'?'}`+(it.note?'; ':''):'')+(it.note||'')],ws)}}
+      const zz=it.sz;col([ref.get(it),E.n,loc,E.ceil&&it.h==null?'Ceiling':it.h!=null?Math.round(it.h)+' / C'+Math.round(CEIL()-it.h):'',(zz?`${zz.w||'?'}×${zz.h||'?'}×${zz.d||'?'}`+(it.note?'; ':''):'')+(it.note||'')],ws)}}
     const used=[...new Set(S.items.map(i=>i.k))].map(k2=>EL[k2].c+' = '+EL[k2].n);pdf.setFont('helvetica','normal');pdf.setFontSize(6.5);
-    const lg=pdf.splitTextToSize('Key: '+used.join(' · ')+'. All positions to centre of item in mm: L/R (or T/B) from each end of the wall, floor to centre / C = ceiling to centre (ceiling height '+(S.ceil||2400)+'). Sizes W×H×D mm.',PWd-4);pdf.text(lg,x0,y);y+=3.4*lg.length+3;pdf.setFontSize(7.5)}
+    const lg=pdf.splitTextToSize('Key: '+used.join(' · ')+'. All positions to centre of item in mm: L/R (or T/B) from each end of the wall, floor to centre / C = ceiling to centre (ceiling height '+CEIL()+'). Sizes W×H×D mm.',PWd-4);pdf.text(lg,x0,y);y+=3.4*lg.length+3;pdf.setFontSize(7.5)}
   if(S.notes.some(n=>!n.room)){head('NOTES');pdf.setFont('helvetica','normal');for(const n of S.notes.filter(n=>!n.room)){const l=pdf.splitTextToSize(ref.get(n)+'  '+n.t,PWd-4);pdf.text(l,x0,y);y+=4*l.length}}
   pdf.setPage(1);const TB=PH-M-TBH;pdf.setLineWidth(.3);pdf.line(PX-2,TB,PW-M,TB);
   const MT=S.meta||{},tb=[['PROJECT',S.name||'Plan'],['SITE',MT.site||''],['CLIENT',MT.client||''],['JOB NO.',MT.job||''],['DRAWING','Floor plan — layout & dimensions'],['SCALE',sh.scale?'1:'+sh.scale+' @ A3':'Not to scale'],['UNITS',UN],['DATE',new Date().toLocaleDateString('en-GB')],['DRAWN BY',MT.drawn||SET.drawn||''],['CHECKED BY',MT.checked||SET.checked||''],['SHEET','']];let sheetY=0;
@@ -1725,32 +1731,35 @@ async function saveSettings(){SET.updated=Date.now();try{localStorage.setItem(KE
 async function shrinkLogo(file){const png=/png|svg|gif|webp/.test(file.type);let bmp;try{bmp=await createImageBitmap(file)}catch(e){bmp=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)})}
   const r=Math.min(1,900/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*r);c.height=Math.round(bmp.height*r);const g=c.getContext('2d');if(!png){g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height)}
   g.drawImage(bmp,0,0,c.width,c.height);return {blob:await new Promise(ok=>c.toBlob(ok,png?'image/png':'image/jpeg',.9)),type:png?'image/png':'image/jpeg'}}
+function CEIL(){let d=0;try{d=SET.ceil}catch(e){}return S.ceil||d||2400}
 function openSettings(){open(`<h2>Settings</h2><p>Used on every plan and every PDF, on all your devices.</p>
   <h3>Logo</h3><div id="lg" style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><div id="lgp" style="width:140px;height:70px;border-radius:10px;border:1px dashed var(--line);background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#789;font-size:13px">No logo</div>
   <div style="display:flex;flex-direction:column;gap:8px"><label class="ph-add" style="width:auto;height:44px;padding:0 14px">Upload logo<input type="file" accept="image/*" id="lgf" hidden></label><button id="lgx" style="height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--pink);font-weight:600">Remove</button></div></div>
   <p class="ph-st" id="lgs" style="margin-top:-4px">A PNG with a clear background looks best. It goes in the title block of the drawing and on every sheet.</p>
   <div class="one"><label>Company name (title block)<input class="big" id="st-co" style="font-size:20px"></label></div>
   <div class="two"><label>Default "Drawn by"<input class="big" id="st-dr" style="font-size:20px"></label><label>Default "Checked by"<input class="big" id="st-ck" style="font-size:20px"></label></div>
+  <div class="one"><label>Standard ceiling height for new plans (mm)<input class="big" id="st-ch" inputmode="decimal" style="font-size:20px" placeholder="2400"></label></div>
   <div class="row"><button class="go" id="st-ok">Save</button></div>`);
   const $=i=>document.getElementById(i),paint=()=>{$('lgp').innerHTML=SET.logoId?'<img alt="Logo" style="max-width:100%;max-height:100%" src="'+SS_BLOB+esc(SET.logoId)+'">':'No logo';$('lgx').hidden=!SET.logoId};
-  $('st-co').value=SET.company||'';$('st-dr').value=SET.drawn||'';$('st-ck').value=SET.checked||'';paint();
+  $('st-co').value=SET.company||'';$('st-dr').value=SET.drawn||'';$('st-ck').value=SET.checked||'';$('st-ch').value=SET.ceil||'';paint();
   $('lgf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const A=await assetsP();if(!A){$('lgs').textContent='Uploading a logo isn’t available here.';return}
     $('lgs').textContent='Uploading…';try{const r0=await shrinkLogo(f),r=await A.upload(new File([r0.blob],r0.type==='image/png'?'logo.png':'logo.jpg',{type:r0.type}));const old=SET.logoId;SET.logoId=r.id;SET.logoType=r0.type;await saveSettings();paint();$('lgs').textContent='Logo saved.';if(old)try{await A.delete(old)}catch(_){}}
     catch(err){$('lgs').textContent='Couldn’t upload the logo'+(err&&err.message?': '+err.message:'')+'.'}};
   $('lgx').onclick=async()=>{const old=SET.logoId;delete SET.logoId;delete SET.logoType;await saveSettings();paint();if(old)try{const A=await assetsP();if(A)await A.delete(old)}catch(_){}};
-  $('st-ok').onclick=async()=>{SET.company=$('st-co').value.trim();SET.drawn=$('st-dr').value.trim();SET.checked=$('st-ck').value.trim();await saveSettings();close()}}
+  $('st-ok').onclick=async()=>{SET.company=$('st-co').value.trim();SET.drawn=$('st-dr').value.trim();SET.checked=$('st-ck').value.trim();{const c=parseFloat($('st-ch').value);if(c>0)SET.ceil=Math.round(c);else delete SET.ceil}await saveSettings();close()}}
 function details(id){const p=id?planBody(id):null,m=p?(p.meta||{}):(S.meta||{}),nm=p?p.name:S.name;
   open(`<h2>Plan details</h2><p>Shown on your plans list and in the PDF title block.</p>
   <div class="one"><label>Plan name<input class="big" id="d-n" style="font-size:20px"></label></div>
   <div class="one"><label>Site address<input class="big" id="d-s" style="font-size:20px"></label></div>
   <div class="two"><label>Client<input class="big" id="d-c" style="font-size:20px"></label><label>Job number<input class="big" id="d-j" style="font-size:20px"></label></div>
   <div class="two"><label>Drawn by<input class="big" id="d-d" style="font-size:20px"></label><label>Checked by<input class="big" id="d-k" style="font-size:20px"></label></div>
+  <div class="one"><label>Ceiling height (mm)<input class="big" id="d-h" inputmode="decimal" style="font-size:20px" placeholder="${SET.ceil||2400}"></label></div>
   <p style="margin-top:-4px">${SET.drawn?'Leave Drawn by blank to use your default ('+esc(SET.drawn)+').':'Set a default name and your logo in Settings.'} <a href="#" id="d-set" style="color:var(--sky)">Settings</a></p>
   <div class="row"><button class="go" id="d-ok">Save</button></div>`);
-  const $=i=>document.getElementById(i);$('d-n').value=nm||'';$('d-s').value=m.site||'';$('d-c').value=m.client||'';$('d-j').value=m.job||'';$('d-d').value=m.drawn||'';$('d-k').value=m.checked||'';$('d-set').onclick=e=>{e.preventDefault();openSettings()};
+  const $=i=>document.getElementById(i);$('d-n').value=nm||'';$('d-s').value=m.site||'';$('d-c').value=m.client||'';$('d-j').value=m.job||'';$('d-d').value=m.drawn||'';$('d-k').value=m.checked||'';{let c0=S.ceil;if(p&&id!==CUR){try{c0=JSON.parse(p.plan).ceil}catch(e){}}$('d-h').value=c0||''}$('d-set').onclick=e=>{e.preventDefault();openSettings()};
   $('d-ok').onclick=async()=>{const nm2=$('d-n').value.trim()||'Plan',m2={site:$('d-s').value.trim(),client:$('d-c').value.trim(),job:$('d-j').value.trim(),drawn:$('d-d').value.trim(),checked:$('d-k').value.trim()};
-    if(!p||id===CUR){S.name=nm2;S.meta=m2;sync();close();if(!homeEl.hidden){await pushCloud();renderHome()}return}
-    let o;try{o=JSON.parse(p.plan)}catch(e){return}o.name=nm2;o.meta=m2;o.updated=Date.now();const body={...p,name:nm2,meta:m2,updated:o.updated,plan:JSON.stringify(o)};delete body.id;
+    const ch2=parseFloat($('d-h').value);if(!p||id===CUR){S.name=nm2;S.meta=m2;if(ch2>0)S.ceil=Math.round(ch2);else delete S.ceil;sync();close();if(!homeEl.hidden){await pushCloud();renderHome()}return}
+    let o;try{o=JSON.parse(p.plan)}catch(e){return}o.name=nm2;o.meta=m2;if(ch2>0)o.ceil=Math.round(ch2);else delete o.ceil;o.updated=Date.now();const body={...p,name:nm2,meta:m2,updated:o.updated,plan:JSON.stringify(o)};delete body.id;
     LP[id]=body;try{localStorage.setItem(KEY+'.projects',JSON.stringify(LP))}catch(e){}if(DB&&UID){try{await DB.collection('data/users/'+UID).doc(id).set(body)}catch(e){}}close();renderHome()}}
 async function initCloud(){let db=null,u=null;try{[db,u]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')])}catch(e){}
   const id=u?await u.id().catch(()=>null):null;
@@ -2083,7 +2092,13 @@ async function slPDF(){if(!SL.objs.length){open(`<h2>Nothing to draw yet</h2><p>
 {const _sync=sync;sync=function(){if(S.kind==='site'){save();return}_sync()}}
 document.getElementById('newp').onclick=()=>{open(`<h2>New drawing</h2><div class="menu"><button id="nw-f"><b>Floor plan</b><br><span style="font-size:13px;color:var(--mute)">Rooms, walls, doors, M&amp;E, elevations</span></button><button id="nw-s" style="height:auto;padding:10px 0"><b>Site layout</b><br><span style="font-size:13px;color:var(--mute)">Track, platforms, copers, yellow line or hatching, buildings, fences</span></button></div>`);
   document.getElementById('nw-f').style.cssText='height:auto;padding:10px 0';
-  document.getElementById('nw-f').onclick=()=>{close();const id=pid(),o=blank();o.created=o.updated=Date.now();loadPlan(o,id);lastJ='';save()};
+  document.getElementById('nw-f').onclick=()=>{open(`<h2>Floor plan</h2><p>Ceiling height for this plan. It's used for door and window heights, elevations and M&amp;E positions. You can change it later in ⋯ › Plan details.</p>
+    <div class="one"><label>Ceiling height (mm)<input class="big" id="nf-h" inputmode="decimal" autocomplete="off" placeholder="e.g. 2700" value="${SET.ceil||''}"></label></div>
+    <label style="display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15px"><input type="checkbox" id="nf-d" style="width:22px;height:22px" checked> Use this for every new plan</label>
+    <div class="row"><button class="go" id="nf-ok">Start plan</button></div>`);
+    const h=document.getElementById('nf-h');setTimeout(()=>{h.focus();h.select()},50);
+    const dflt=document.getElementById('nf-d');document.getElementById('nf-ok').onclick=go2;h.onkeydown=e=>{if(e.key==='Enter')document.getElementById('nf-ok').click()};
+    function go2(){const c=parseFloat(h.value),keep=dflt.checked;close();const id=pid(),o=blank();o.created=o.updated=Date.now();if(c>0){o.ceil=Math.round(c);if(keep&&SET.ceil!==o.ceil){SET.ceil=o.ceil;saveSettings()}}else if(SET.ceil)o.ceil=SET.ceil;loadPlan(o,id);lastJ='';save()}};
   document.getElementById('nw-s').onclick=()=>{close();const id=pid(),o=slNew();o.created=o.updated=Date.now();loadPlan(o,id);lastJ='';save()}};
 window.__sl={get SL(){return SL},slPDF,slFit,slDraw,slSnapObj,slEdit,slPalette,get view(){return slView}};
 

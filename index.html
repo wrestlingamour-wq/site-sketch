@@ -179,7 +179,17 @@ try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.walls)S=d}catch(e){}
 S.ops=S.ops||[];S.units=S.units||[];S.items=S.items||[];if(!S.v2){for(const u of S.units){const w=S.walls.find(x=>x.id===u.wall);if(w&&loopPoly(w))u.f=0}S.v2=1}for(const w of S.walls)reconcile(w);
 let lastJ='',CUR=null,DB=null,UID=null,PL=[],plLive=false,pushT=0,pushing=false,pushAgain=false,LP={};
 try{CUR=localStorage.getItem(KEY+'.cur')||null;LP=JSON.parse(localStorage.getItem(KEY+'.projects')||'{}')||{}}catch(e){}
-function save(){FC=null;S.items=S.items||[];for(const it of S.items)if(it.wall!=null&&!S.walls.some(w=>w.id===it.wall)){it.wall=null;it.x=it.x||0;it.y=it.y||0}S.ops=S.ops.filter(o=>S.walls.some(w=>w.id===o.wall));S.units=S.units.filter(u=>S.walls.some(w=>w.id===u.wall));
+const isLk=w=>!!(w&&w.lkR);
+function lockRoom(W,on){if(on){S.lk=S.lk||{w:{},o:{}};for(const w of W){w.lkR=1;S.lk.w[w.id]={x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2,len:w.len};for(const o of S.ops)if(o.wall===w.id)S.lk.o[o.id]=JSON.parse(JSON.stringify(o))}}
+  else{for(const w of W){delete w.lkR;if(S.lk){delete S.lk.w[w.id];for(const o of S.ops)if(o.wall===w.id)delete S.lk.o[o.id]}}}}
+function lockFix(){if(!S.lk)return;for(const [id,t] of Object.entries(S.lk.w)){const w=S.walls.find(x=>x.id==id);if(!w){delete S.lk.w[id];continue}
+    for(const k of [1,2]){const cx=w['x'+k],cy=w['y'+k],tx=t['x'+k],ty=t['y'+k];if(cx===tx&&cy===ty)continue;for(const v of S.walls)for(const kk of [1,2])if(v['x'+kk]===cx&&v['y'+kk]===cy){v['x'+kk]=tx;v['y'+kk]=ty}}
+    w.len=t.len;w.lkR=1}
+  for(const [id,t] of Object.entries(S.lk.o)){const o=S.ops.find(x=>x.id==id);if(o)Object.assign(o,JSON.parse(JSON.stringify(t)));else S.ops.push(JSON.parse(JSON.stringify(t)))}}
+function lockedSheet(w){open(`<h2>Room locked</h2><p>This room is locked, so its walls, doors and windows can't change. Unlock it to edit.</p><div class="row"><button class="go" id="ulk">Unlock room</button><button id="cl">Cancel</button></div>`);
+  document.getElementById('cl').onclick=close;document.getElementById('ulk').onclick=()=>{const L=new Set();const R=roomsList().find(R=>R.W.includes(w));for(const x of (R?R.W:[w]))if(isLk(x))L.add(x);
+    for(const x of S.walls)if(isLk(x)&&!L.has(x)&&R&&R.W.includes(x))L.add(x);snap();lockRoom([...L],false);save();close()}}
+function save(){FC=null;lockFix();S.items=S.items||[];for(const it of S.items)if(it.wall!=null&&!S.walls.some(w=>w.id===it.wall)){it.wall=null;it.x=it.x||0;it.y=it.y||0}S.ops=S.ops.filter(o=>S.walls.some(w=>w.id===o.wall));S.units=S.units.filter(u=>S.walls.some(w=>w.id===u.wall));
   const j=JSON.stringify({...S,updated:0});if(j!==lastJ){const first=!lastJ;lastJ=j;if(!first||!S.updated)S.updated=Date.now();if(CUR)queuePush()}
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function queuePush(){clearTimeout(pushT);pushT=setTimeout(pushCloud,1200)}
@@ -319,7 +329,7 @@ function comp(w){const out=[w],q=[w];while(q.length){const c=q.pop();for(const v
 function splitT(tol,only){let ch=false;
   for(let it=0;it<50;it++){let done=false;
     for(const a of S.walls){if(a.room||(only&&!only.has(a)))continue;for(const k of [1,2]){const px=a['x'+k],py=a['y'+k];
-      for(const b of S.walls){if(b===a||b.room)continue;const dx=b.x2-b.x1,dy=b.y2-b.y1,L2=dx*dx+dy*dy;if(!L2)continue;const t=((px-b.x1)*dx+(py-b.y1)*dy)/L2,L=Math.sqrt(L2);
+      for(const b of S.walls){if(b===a||b.room||b.lkR)continue;const dx=b.x2-b.x1,dy=b.y2-b.y1,L2=dx*dx+dy*dy;if(!L2)continue;const t=((px-b.x1)*dx+(py-b.y1)*dy)/L2,L=Math.sqrt(L2);
         if(t*L<1||(1-t)*L<1)continue;const qx=b.x1+t*dx,qy=b.y1+t*dy;if(Math.hypot(px-qx,py-qy)>tol)continue;
         const sx=Math.abs(dy)<1e-9?Math.round(qx*1000)/1000:Math.abs(dx)<1e-9?b.x1:qx,sy=Math.abs(dy)<1e-9?b.y1:Math.abs(dx)<1e-9?Math.round(qy*1000)/1000:qy;
         for(const v of S.walls)for(const kk of [1,2])if(v['x'+kk]===px&&v['y'+kk]===py){v['x'+kk]=sx;v['y'+kk]=sy}
@@ -330,7 +340,7 @@ function splitT(tol,only){let ch=false;
 function weld(tol,only){let ch=false;const key=(x,y)=>x+','+y,cnt=new Map();
   for(const w of S.walls)for(const k of [1,2]){const q=key(w['x'+k],w['y'+k]);cnt.set(q,(cnt.get(q)||0)+1)}
   const dang=(w,k)=>cnt.get(key(w['x'+k],w['y'+k]))===1;
-  for(const a of S.walls){if(a.room||(only&&!only.has(a)))continue;for(const ka of [1,2]){if(!dang(a,ka))continue;
+  for(const a of S.walls){if(a.room||a.lkR||(only&&!only.has(a)))continue;for(const ka of [1,2]){if(!dang(a,ka))continue;
     const ax=a['x'+ka],ay=a['y'+ka];let best=null,bd=tol;
     for(const b of S.walls){if(b===a)continue;for(const kb of [1,2]){const bx=b['x'+kb],by=b['y'+kb],d=Math.hypot(ax-bx,ay-by);if(d>0&&d<bd){bd=d;best=[b,kb]}}}
     if(!best)continue;const [b,kb]=best,bx=b['x'+kb],by=b['y'+kb],H=w=>w.y1===w.y2,V=w=>w.x1===w.x2;
@@ -453,7 +463,7 @@ function toScale(pw){FC=null;
   for(const w of S.walls)if(!w.room&&w.len==null)for(const o of S.ops)if(o.wall===w.id&&!o.est&&o.a!=null&&o.b!=null&&o.len!=null)w.len=o.a+o.len+o.b;
   solveAxes(pw);
   for(const w of S.walls)if(!w.room&&wOri(w)==='D')scaleWall(w);
-  for(const w of S.walls)reconcile(w);
+  for(const w of S.walls)reconcile(w);lockFix();
   const W=cv.clientWidth,H=cv.clientHeight;if(W&&ends().some(([x,y])=>{const [p,q]=W2S(x,y);return p<0||q<0||p>W||q>H}))fit()}
 function reconcile(w){for(const o of S.ops.filter(o=>o.wall===w.id)){if(o.len==null)continue;
   if(o.est||(o.a==null&&o.b==null)){if(w.len!=null)estGaps(o);continue}
@@ -511,7 +521,9 @@ function openRoom(R,N,at){const SUG=['Kitchen','Living room','Dining room','Bedr
   <div class="chips" id="rch">${SUG.map(n=>`<button data-n="${n}">${n}</button>`).join('')}</div>
   <input class="big" id="v" style="font-size:20px" value="${esc(N?N.t:R?R.name:'')}" placeholder="${esc(R?R.label:'Room name')}">
   ${!R&&!N?'<p style="font-size:14px">This space isn\'t a closed room yet, so the name will sit where you tapped. Anything nearby that isn\'t in another room is grouped under it.</p>':''}
-  <div class="row"><button class="go" id="ok">Save</button>${(N||(R&&R.name))?'<button class="bad" id="del">Remove name</button>':''}${at?'<button id="asn">Add a note instead</button>':''}</div>`);
+  <div class="row"><button class="go" id="ok">Save</button>${(N||(R&&R.name))?'<button class="bad" id="del">Remove name</button>':''}${at?'<button id="asn">Add a note instead</button>':''}</div>
+  ${R&&R.W&&R.W.length?`<h3>Lock</h3><p>${R.W.every(isLk)?'This room is locked. Its walls, doors and windows can’t be changed or moved.':'Lock the room once it’s right, so nothing can change or move it. You can unlock it any time.'}</p><div class="row"><button id="lkr">${R.W.every(isLk)?'🔓 Unlock room':'🔒 Lock room'}</button></div>`:''}`);
+  {const lb=document.getElementById('lkr');if(lb)lb.onclick=()=>{const on=!R.W.every(isLk);snap();lockRoom(R.W,on);save();close()}}
   const v=document.getElementById('v');draw();
   document.getElementById('rch').onclick=e=>{const n=e.target.dataset.n;if(!n)return;const used=Object.entries(S.rn||{}).filter(([k])=>!R||k!==R.key).map(([,x])=>x.n).concat(S.notes.filter(x=>x.room&&x!==N).map(x=>x.t));let t=n,i=2;if(used.includes(t)){while(used.includes(n+' '+i))i++;t=n+' '+i}v.value=t};
   const asn=document.getElementById('asn');if(asn)asn.onclick=()=>openNote({x:at[0],y:at[1],t:''},true);
@@ -588,7 +600,7 @@ function draw(){FC=null;try{REF=PR?PR.ref:refsMake()}catch(e){REF=new Map()}
   for(const L of loops()){ctx.beginPath();L.pts.forEach((pt,i)=>{const [x,y]=W2S(...pt);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fill()}
   for(const R of roomsList()){const [sx,sy]=W2S(R.c[0],R.c[1]);ctx.textAlign='center';ctx.textBaseline='middle';const hasA=!!R.area,est2=R.need>0;
     if(R.name){ctx.font='700 15px "Hanken Grotesk",sans-serif';ctx.fillStyle='#e6f3ff';const t=R.name.toUpperCase(),tw=ctx.measureText(t).width;const ny=(hasA||est2)?sy-11:sy;ctx.fillText(t,sx,ny);OB.push([sx-tw/2-4,ny-10,sx+tw/2+4,ny+10])}
-    if(hasA){const yy=R.name?sy+9:sy;ctx.font=(R.name?'300 14px':'300 18px')+' "Hanken Grotesk",sans-serif';ctx.fillStyle='#8fd3ffaa';ctx.fillText(areaTxt(R.area),sx,yy);OB.push([sx-40,yy-12,sx+40,yy+12])}
+    if(hasA){const yy=R.name?sy+9:sy;ctx.font=(R.name?'300 14px':'300 18px')+' "Hanken Grotesk",sans-serif';ctx.fillStyle='#8fd3ffaa';ctx.fillText((!PR&&R.W&&R.W.length&&R.W.every(isLk)?'🔒 ':'')+areaTxt(R.area),sx,yy);OB.push([sx-40,yy-12,sx+40,yy+12])}
     else if(R.need>0){const yy=sy+9;ctx.font='italic 300 12px "Hanken Grotesk",sans-serif';ctx.fillStyle='#7aa6cc';const t='≈ '+areaTxt(R.est)+' · '+R.need+' to measure';{const sp=R.pts.map(q=>W2S(q[0],q[1])),bw=Math.max(...sp.map(q=>q[0]))-Math.min(...sp.map(q=>q[0])),bh=Math.max(...sp.map(q=>q[1]))-Math.min(...sp.map(q=>q[1]));if(!PR&&(bw<ctx.measureText(t).width+12||bh<56))continue}ctx.fillText(t,sx,yy);const tw=ctx.measureText(t).width;OB.push([sx-tw/2,yy-9,sx+tw/2,yy+9])}}
   for(const u of [...S.units].sort((a,b)=>layer(a.k)[0]-layer(b.k)[0])){const G0=unitGeo(u);if(!G0)continue;const P=G0.pts.map(p=>W2S(...p)),on=sel&&sel.o===u,wl=layer(u.k)[0]===1;
     OB.push(bbox(P));UB.push(bbox(P));ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
@@ -719,7 +731,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);P.set(e.
   if(tool==='elec'&&g&&g.t!=='item')return;
   if(tool==='op'&&g&&g.t!=='oend'&&g.t!=='obody')return;
   if(g){const lkW=w=>!w.room&&w.len>0,atP=(x,y)=>S.walls.filter(w=>(w.x1===x&&w.y1===y)||(w.x2===x&&w.y2===y));
-    if(g.t==='pt'){const ws=atP(g.x0,g.y0);g.lock=ws.length>0&&ws.every(lkW)}else if(g.t==='wall'&&g.w&&lkW(g.w)){const nb=[...atP(g.w.x1,g.w.y1),...atP(g.w.x2,g.w.y2)].filter(w=>w!==g.w);g.lock=nb.length>0&&nb.every(lkW)}
+    if(g.t==='pt'){const ws=atP(g.x0,g.y0);g.lock=ws.length>0&&(ws.every(lkW)||ws.some(isLk))}else if((g.t==='oend'||g.t==='obody')&&isLk(S.walls.find(x=>x.id===g.o.wall))){g.lock=true}else if(g.t==='room'&&roomWalls(g.r).some(isLk)){g.lock=true}else if(g.t==='wall'&&isLk(g.w)){g.lock=true}else if(g.t==='wall'&&g.w&&lkW(g.w)){const nb=[...atP(g.w.x1,g.w.y1),...atP(g.w.x2,g.w.y2)].filter(w=>w!==g.w);g.lock=nb.length>0&&nb.every(lkW)}
     drag={...g,O:S.walls.map(w=>({...w})),N:S.notes.map(n=>({...n})),Q:S.ops.map(o=>({...o})),U:S.units.map(u=>({...u})),I:S.items.map(i=>({...i})),w0:S2W(e.offsetX,e.offsetY),rec:false};if(g.t==='wall')drag.i=S.walls.indexOf(g.w);if(g.t==='note')drag.ni=S.notes.indexOf(g.n);return}
   if(tool==='room'||tool==='wall'){const [x,y]=snapPt(...S2W(e.offsetX,e.offsetY));draft={x1:x,y1:y,x2:x,y2:y}}
 });
@@ -839,6 +851,7 @@ function end(e){
     openUnit(u,true);return}
   if(tool==='op'){const [x,y]=S2W(s[0],s[1]);let best=null,bd=22/view.k;for(const w of S.walls){const d=segD(x,y,w);if(d<bd){bd=d;best=w}}
     if(!best){hint.textContent='Tap on a wall to place it';return}
+    if(isLk(best)){hint.textContent='That room is locked. Tap inside it to unlock.';return}
     const L=Math.hypot(best.x2-best.x1,best.y2-best.y1),ux=(best.x2-best.x1)/L,uy=(best.y2-best.y1)/L,s0=(x-best.x1)*ux+(y-best.y1)*uy,ow=Math.min(L*.8,lastOp==='double'?80:lastOp==='window'?60:45);
     const o={id:S.nid++,wall:best.id,type:lastOp,t:Math.max(ow/2,Math.min(L-ow/2,s0))/L,w:ow,len:null,h:null,f:0};
     snap();S.ops.push(o);save();sel={k:'op',o};draw();openOp(o,true);return}
@@ -1037,7 +1050,7 @@ let NEEDHL=null;
 function close(){veil.classList.remove('on');sel=null;NEEDHL=null;draw()}
 veil.onclick=e=>{if(e.target===veil)close()};
 
-function openWall(w){
+function openWall(w){if(isLk(w))return lockedSheet(w);
   const i=S.walls.indexOf(w)+1,dir=w.y1===w.y2?'horizontal':w.x1===w.x2?'vertical':'angled';
   open(`<h2>Wall ${refsMake().get(w)||i}</h2><p>${dir} · enter in ${S.unit==='ft'?"ft-in, e.g. 10' 6 1/2\"":S.unit}</p>${w.len==null&&w.auto!=null?`<p class="calc">${w.autoEst?'Estimated':'Worked out'} from the other walls: ${w.autoEst?'≈ ':''}${fmt(w.auto)}. Type a measurement to override.</p>`:''}
   <input class="big" id="v" inputmode="${S.unit==='ft'?'text':'decimal'}" autocomplete="off" value="${esc(editVal(w.len))}" placeholder="${S.unit==='ft'?'0\' 0"':'0'}">
@@ -1055,7 +1068,7 @@ function openWall(w){
 }
 function handOf(o){if(o.type==='window')return '';const g=opGeo(o);if(!g)return '';const wi=wallInfo(g.w),nx=-g.uy,ny=g.ux,ins=Math.sign(nx*wi.ix+ny*wi.iy)||1,s1=(o.f&1)?-1:1;
   const bR=(g.b[0]-g.a[0])*wi.iy+(g.b[1]-g.a[1])*-wi.ix>0,hb=!!(o.f&2);return (o.type==='double'?'':(hb===bR?'RH':'LH')+', ')+(s1===ins?'opens in':'opens out')}
-function openOp(o,isNew){
+function openOp(o,isNew){{const lw=S.walls.find(x=>x.id===o.wall);if(isLk(lw)&&!isNew)return lockedSheet(lw)}
   const ph=S.unit==='ft'?'0\' 0"':'0',im=S.unit==='ft'?'text':'decimal',w=S.walls.find(x=>x.id===o.wall),[nA,nB]=sides(w),fa=['Left','Top'].includes(nA);
   const inp=(id,lab,v)=>`<label>${lab}<input class="big" id="${id}" inputmode="${im}" autocomplete="off" value="${esc(editVal(v))}" placeholder="${ph}"></label>`;
   const ga=inp('ga',nA+' gap',o.est?null:o.a),gb=inp('gb',nB+' gap',o.est?null:o.b);
@@ -1132,7 +1145,7 @@ function openOp(o,isNew){
   for(const el of [oh,...Object.values(F)])el.onkeydown=e=>{if(e.key==='Enter')$('ok').click()};
   $('del').onclick=()=>{snap();S.ops=S.ops.filter(x=>x!==o);save();close()};
 }
-function openSeg(g,w){
+function openSeg(g,w){if(isLk(w))return lockedSheet(w);
   const [nA,nB]=sides(w),o=g.op,name=g.side==='a'?nA+' gap':g.side==='b'?nB+' gap':'Gap between openings';
   const im=S.unit==='ft'?'text':'decimal';
   open(`<h2>${name}</h2><p>Wall ${refsMake().get(w)}${w.len!=null?' · overall '+fmt(w.len):''} · ${OPS[o.type]} ${o.len==null?'?':fmt(o.len)}</p>

@@ -457,7 +457,6 @@ function toScale(pw){FC=null;
   const W=cv.clientWidth,H=cv.clientHeight;if(W&&ends().some(([x,y])=>{const [p,q]=W2S(x,y);return p<0||q<0||p>W||q>H}))fit()}
 function reconcile(w){for(const o of S.ops.filter(o=>o.wall===w.id)){if(o.len==null)continue;
   if(o.est||(o.a==null&&o.b==null)){if(w.len!=null)estGaps(o);continue}
-  if(o.am&&o.bm&&o.a!=null&&o.b!=null)w.len=o.a+o.len+o.b;
   if(w.len==null&&o.a!=null&&o.b!=null)w.len=o.a+o.len+o.b;
   if(w.len!=null){if(o.a!=null&&(o.b==null||Math.abs(o.a+o.len+o.b-w.len)>1))o.b=w.len-o.a-o.len;else if(o.b!=null&&o.a==null)o.a=w.len-o.b-o.len}
   placeOp(o)}}
@@ -1067,7 +1066,7 @@ function openOp(o,isNew){
   <h3>Position on wall</h3>
   <div class="two">${fa?ga+gb:gb+ga}</div>
   <div class="one">${inp('wl','Overall wall length',w.len)}</div>
-  <p id="calc" class="calc"></p>
+  <p id="calc" class="calc"></p><button id="fixT" hidden style="width:100%;height:44px;margin:-4px 0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--sky);font-weight:600"></button>
   <div id="hand"><h3>Door swing</h3><div class="seg" id="sw" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-v="in">Opens into room</button><button data-v="out">Opens out</button></div>
   <div class="seg" id="hg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-v="L">Hinge left</button><button data-v="R">Hinge right</button></div>
   <p style="margin-top:-4px">Left/right as you face the door from inside the room.</p></div>
@@ -1091,13 +1090,13 @@ function openOp(o,isNew){
     for(const k in v)if(Number.isNaN(v[k])){F[k].style.borderColor='#ff5c8a';return {err:'Check the '+NM[k].toLowerCase()}}
     const miss=Object.keys(v).filter(k=>v[k]==null);let got=null;
     if(miss.length===1){const k=miss[0];v[k]=k==='T'?v.A+v.W+v.B:k==='W'?v.T-v.A-v.B:k==='A'?v.T-v.W-v.B:v.T-v.W-v.A;got=k;if(v[k]<0)return {err:`Doesn't fit — ${NM[k].toLowerCase()} would be ${fmt(v[k])}`}}
-    else if(!miss.length&&Math.abs(v.A+v.W+v.B-v.T)>1&&!DT.T&&(DT.A||o.am)&&(DT.B||o.bm)){v.T=v.A+v.W+v.B;got='T'}
-    else if(!miss.length&&Math.abs(v.A+v.W+v.B-v.T)>1)return {err:`Doesn't add up — gaps + width = ${fmt(v.A+v.W+v.B)}, wall is ${fmt(v.T)}`};
+    else if(!miss.length&&Math.abs(v.A+v.W+v.B-v.T)>1)return {fix:v.A+v.W+v.B,err:`Doesn't add up — gaps + width = ${fmt(v.A+v.W+v.B)}, wall is ${fmt(v.T)}`};
     return {v,got}}
-  function live(){const r=solve();calc.className='calc'+(r.err?' bad':'');
-    calc.textContent=r.err||(r.got==='T'&&w.len!=null&&Math.abs(r.v.T-w.len)>1?`Both returns measured · wall becomes ${fmt(r.v.T)} (was ${fmt(w.len)})`:r.got?`${NM[r.got]} works out at ${fmt(r.v[r.got])}`:(r.v.W!=null&&r.v.T!=null?'Gaps are worked out from where it sits on the plan (≈). Type one gap to make them exact.':r.v.W!=null?'Add the wall length or the gaps any time — now or later':''))}
+  function live(){const r=solve();calc.className='calc'+(r.err?' bad':'');{const fb=$('fixT');if(r.fix!=null){fb.hidden=false;fb.textContent='Change the wall to '+fmt(r.fix)}else fb.hidden=true}
+    calc.textContent=r.err||(r.got==='T'&&w.len!=null&&Math.abs(r.v.T-w.len)>1?`Both returns measured · wall becomes ${fmt(r.v.T)} (was ${fmt(w.len)})`:r.got?`${NM[r.got]} works out at ${fmt(r.v[r.got])}`:(r.v.A!=null&&r.v.B!=null&&r.v.W!=null&&r.v.T!=null?'Gaps, width and wall add up ✓':r.v.W!=null&&r.v.T!=null?'Gaps are worked out from where it sits on the plan (≈). Type one gap to make them exact.':r.v.W!=null?'Add the wall length or the gaps any time — now or later':''))}
   if(o.est&&o.a!=null){F.A.placeholder='≈ '+editVal(o.a);F.B.placeholder='≈ '+editVal(o.b)}
   for(const k in F)F[k].oninput=()=>{DT[k]=1;live()};live();
+  $('fixT').onclick=()=>{const r=solve();if(r.fix!=null){F.T.value=editVal(r.fix);DT.T=1;live()}};
   const hd=$('hand'),HG=$('hg');
   const geo=()=>{const g=opGeo(o);if(!g)return null;const wi=wallInfo(g.w),nx=-g.uy,ny=g.ux,ins=Math.sign(nx*wi.ix+ny*wi.iy)||1;
     const rx=wi.iy,ry=-wi.ix,bR=(g.b[0]-g.a[0])*rx+(g.b[1]-g.a[1])*ry>0;return {ins,bR}};
@@ -1135,22 +1134,28 @@ function openSeg(g,w){
   const im=S.unit==='ft'?'text':'decimal';
   open(`<h2>${name}</h2><p>Wall ${refsMake().get(w)}${w.len!=null?' · overall '+fmt(w.len):''} · ${OPS[o.type]} ${o.len==null?'?':fmt(o.len)}</p>
   <input class="big" id="v" inputmode="${im}" autocomplete="off" value="${g.est?'':esc(editVal(g.mm))}" placeholder="${g.est?'≈ '+esc(editVal(g.mm)):'0'}">
-  <p id="calc" class="calc"></p><div class="row"><button class="go" id="ok">Save</button></div>`);
+  <p id="calc" class="calc"></p><div class="row"><button class="go" id="ok">Save</button></div><div class="row"><button id="segW" hidden></button></div>`);
   const v=document.getElementById('v'),calc=document.getElementById('calc');setTimeout(()=>v.focus(),50);
   const keepB=g.side!=='b'&&o.bm&&o.b!=null,keepA=g.side==='b'&&o.am&&o.a!=null;
   const total=n=>o.len==null?null:g.side==='a'?n+o.len+o.b:g.side==='b'?o.a+o.len+n:g.prev.a+g.prev.len+n+o.len+o.b;
-  const other=n=>{if(keepA||keepB)return null;if(w.len==null||o.len==null)return null;if(g.side==='a')return w.len-n-o.len;if(g.side==='b')return w.len-n-o.len;
+  const other=(n,force)=>{if((keepA||keepB)&&!force)return null;if(w.len==null||o.len==null)return null;if(g.side==='a')return w.len-n-o.len;if(g.side==='b')return w.len-n-o.len;
     const a=g.prev.a+g.prev.len+n;return o.b!=null&&!o.est?null:w.len-a-o.len};
   const live=()=>{const n=parse(v.value);calc.className='calc';if(n==null){calc.textContent='';return}if(Number.isNaN(n)){calc.className='calc bad';calc.textContent='Check the number';return}
-    if(keepA||keepB){const t=total(n);calc.textContent=t!=null?'Both returns measured · wall becomes '+fmt(t):'';return}
+    if(keepA||keepB){const t=total(n),fb=document.getElementById('segW');
+      if(t!=null&&w.len!=null&&Math.abs(t-w.len)>1){const r=other(n,true);calc.textContent=(r!=null&&r>=0?(g.side==='b'?nA:nB)+' gap becomes '+fmt(r)+' so the wall stays '+fmt(w.len)+'. ':'')+'Both gaps as measured would make the wall '+fmt(t)+'.';fb.hidden=false;fb.textContent='Keep both gaps, change the wall to '+fmt(t);return}
+      fb.hidden=true;calc.textContent=t!=null&&w.len==null?'Both gaps measured · wall becomes '+fmt(t):'';return}
     const r=other(n);if(r==null){calc.textContent='';return}if(r<0){calc.className='calc bad';calc.textContent=`Doesn't fit — the other side would be ${fmt(r)}`;return}
     calc.textContent=(g.side==='a'?nB:g.side==='b'?nA:nB)+' gap works out at '+fmt(r)};
   v.oninput=live;
-  document.getElementById('ok').onclick=()=>{const n=parse(v.value);if(n==null){close();return}if(Number.isNaN(n)||(other(n)??0)<0){live();return}
-    snap();if(g.side==='a'){o.a=n;o.am=true;if(!keepB)o.b=null}else if(g.side==='b'){o.b=n;o.bm=true;if(!keepA)o.a=null}else{o.a=g.prev.a+g.prev.len+n;o.am=!!g.prev.am;if(!keepB)o.b=null;if(g.prev.est)g.prev.est=false}
+  document.getElementById('ok').onclick=()=>{const n=parse(v.value);if(n==null){close();return}if(Number.isNaN(n)||(other(n,!saveSeg.wall)??0)<0){saveSeg.wall=false;live();return}
+    const t0=total(n),both=(keepA||keepB)&&(w.len==null||t0==null||Math.abs(t0-w.len)<=1||saveSeg.wall);
+    snap();if(g.side==='a'){o.a=n;o.am=true;if(!both){o.b=null;o.bm=false}}else if(g.side==='b'){o.b=n;o.bm=true;if(!both){o.a=null;o.am=false}}else{o.a=g.prev.a+g.prev.len+n;o.am=!!g.prev.am;if(!both){o.b=null;o.bm=false}if(g.prev.est)g.prev.est=false}
+    if(both&&t0!=null&&saveSeg.wall)w.len=t0;saveSeg.wall=false;
     o.est=false;reconcile(w);toScale(w);save();close()};
   v.onkeydown=e=>{if(e.key==='Enter')document.getElementById('ok').click()};
+  document.getElementById('segW').onclick=()=>{saveSeg.wall=true;document.getElementById('ok').click()};
 }
+const saveSeg={wall:false};
 const inLy=(u,ly)=>layer(u.k).includes(ly);
 function unitGaps(w,f,ly){const us=S.units.filter(u=>u.wall===w.id&&(u.f||0)===f&&inLy(u,ly)).sort((a,b)=>a.s-b.s);if(!us.length)return [];
   const G0=unitGeo(us[0]);if(!G0)return [];const Lmm=G0.Lmm,r=[];let e=0,pv=null;

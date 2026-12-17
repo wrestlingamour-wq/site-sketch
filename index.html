@@ -879,13 +879,16 @@ const TB=(()=>{
   function create({deviceId,uuid,localKey,write,log,onDp,onReady}){
     const k6=te.encode(localKey.slice(0,6)),loginKey=md5(k6);let sessionKey=null,authKey=null,proto=2,seq=1;
     let inBuf=null,inNum=0,inLen=0;const waits={};
-    async function send(code,data,respTo=0){const sn=seq++;const isInfo=code===C.INFO;
+    let sendQ=Promise.resolve();
+    function send(code,data,respTo=0){const r=sendQ.then(()=>send1(code,data,respTo));sendQ=r.catch(()=>{});return r}
+    async function wr1(b){for(let i=0;;i++){try{return await write(b)}catch(e){if(i<4&&/in progress/i.test(e.message||'')){await new Promise(r=>setTimeout(r,40));continue}throw e}}}
+    async function send1(code,data,respTo=0){const sn=seq++;const isInfo=code===C.INFO;
       const raw0=cat(be(sn,4),be(respTo,4),be(code,2),be(data.length,2),data);const cr=crc16(raw0);
       let raw=cat(raw0,be(cr,2));if(raw.length%16)raw=cat(raw,new Uint8Array(16-raw.length%16));
       const iv=crypto.getRandomValues(new Uint8Array(16));
       const encd=cat(new Uint8Array([isInfo?4:5]),iv,await enc(isInfo?loginKey:sessionKey,iv,raw));
       let pos=0,num=0;while(pos<encd.length){let h=packInt(num);if(num===0)h=h.concat(packInt(encd.length),[proto<<4]);
-        const part=encd.slice(pos,pos+20-h.length);await write(cat(new Uint8Array(h),part));pos+=part.length;num++}
+        const part=encd.slice(pos,pos+20-h.length);await wr1(cat(new Uint8Array(h),part));pos+=part.length;num++}
       return sn}
     function waitFor(sn,ms=8000){return new Promise((res,rej)=>{waits[sn]=res;setTimeout(()=>{if(waits[sn]){delete waits[sn];rej(new Error('meter did not answer'))}},ms)})}
     function parseDps(d,p,v4){const out=[];
@@ -930,7 +933,7 @@ const TB=(()=>{
 
 
 // ---------- Laser meter over Web Bluetooth ----------
-const LZ={dev:null,log:[],last:null,auto:false,adapter:null,tuya:{id:'bf7851ldhgjkgqic',uuid:'31b13f80d5630120',key:'',dp:null},lastDps:null};
+const LZ={dev:null,log:[],last:null,auto:false,adapter:null,tuya:{id:'bf7851ldhgjkgqic',uuid:'31b13f80d5630120',key:'',dp:9},lastDps:null};
 try{Object.assign(LZ.tuya,JSON.parse(localStorage.getItem(KEY+'.tuya')||'{}'))}catch(e){}
 const lzSaveTuya=()=>{try{localStorage.setItem(KEY+'.tuya',JSON.stringify(LZ.tuya))}catch(e){}};
 try{LZ.adapter=JSON.parse(localStorage.getItem(KEY+'.laser')||'null');LZ.auto=localStorage.getItem(KEY+'.laserAuto')==='1'}catch(e){}
@@ -972,7 +975,7 @@ async function lzConnect(st){
           onReady:()=>{readyAt=Date.now()},
           onDp:dps=>{lzLog('DPs '+dps.map(d=>d.id+'='+(d.value instanceof Uint8Array?hex(d.value):d.value)+' (t'+d.type+')').join(', '));LZ.lastDps=dps;
             if(!readyAt||Date.now()-readyAt<1500){lzLog('(status at connect, not used)');return}
-            const d=T.dp!=null?dps.find(x=>x.id===T.dp):dps.find(x=>x.type===2&&x.value>0);
+            const d=(T.dp!=null&&dps.find(x=>x.id===T.dp))||dps.find(x=>x.type===2&&x.value>0);
             if(d&&typeof d.value==='number'&&d.value>0){lzLog('→ reading '+d.value+' mm');lzDeliver(d.value)}}});
         await nc.startNotifications();nc.addEventListener('characteristicvaluechanged',e=>T2.onNotify(new Uint8Array(e.target.value.buffer.slice(e.target.value.byteOffset,e.target.value.byteOffset+e.target.value.byteLength))));
         try{await T2.start()}catch(e){lzLog('tuya: '+e.message);st('Couldn’t unlock the meter: '+e.message);LZ.keepMsg=1;try{dev.gatt.disconnect()}catch(_){}return}

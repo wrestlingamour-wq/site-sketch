@@ -291,15 +291,20 @@ function opLabel(o,g){const [a,b]=W2S(...g.a),[c,d]=W2S(...g.b),mx=(a+c)/2,my=(b
   let off=12+half;if(o.type!=='window'){s=(o.f&1)?-1:1;off+=g.ow*view.k*(o.type==='double'?.5:1)}else s=-s;
   return [mx+n[0]*s*off,my+n[1]*s*off]}
 const near=(sx,sy,x,y,ang,w)=>{const c=Math.abs(Math.cos(ang||0)),s2=Math.abs(Math.sin(ang||0));return Math.abs(sx-x)<w*c+16*s2&&Math.abs(sy-y)<16*c+w*s2};
-function hit(sx,sy){
+function hit(sx,sy,noSec){
   for(const h of segHits)if(near(sx,sy,h.x,h.y,h.ang,40))return {k:'seg',o:h};
   for(const o of S.ops){const p=opLab.get(o);if(p&&Math.abs(sx-p[0])<44&&Math.abs(sy-p[1])<16)return {k:'op',o}}
   const [x,y]=S2W(sx,sy);
   for(const n of S.notes){const [nx,ny]=W2S(n.x,n.y);if(sx>nx-8&&sx<nx+n._w+8&&sy>ny-22&&sy<ny+8)return {k:'note',o:n}}
   for(const w of S.walls){const p=wallLab.get(w);if(p&&near(sx,sy,p[0],p[1],p[2],44))return {k:'wall',o:w}}
   let best=null,bd=18/view.k;for(const w of S.walls){const d=segD(x,y,w);if(d<bd){bd=d;best=w}}
+  if(best&&!noSec){const sg=secAt(best,x,y);if(sg)return sg}
   return best?{k:'wall',o:best}:null;
 }
+// tap on the wall line itself: the part either side of a door/window opens that reveal; the opening opens the opening
+function secAt(w,x,y){const dx=w.x2-w.x1,dy=w.y2-w.y1,L=Math.hypot(dx,dy)||1,t=((x-w.x1)*dx+(y-w.y1)*dy)/L;
+  for(const o of S.ops){if(o.wall!==w.id)continue;const g=opGeo(o);if(g&&t>=g.c-g.ow/2&&t<=g.c+g.ow/2)return {k:'op',o}}
+  const g=segs(w).find(g=>t>=g.s0-1e-6&&t<=g.s1+1e-6);return g?{k:'seg',o:{g,w}}:null}
 function labelDir(w){
   const [a,b]=W2S(w.x1,w.y1),[c,d]=W2S(w.x2,w.y2);let nx=-(d-b),ny=c-a;const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;
   const rm=w.room&&roomCentre(w.room);
@@ -693,8 +698,8 @@ function pick(sx,sy,inside){
     if(Math.hypot(sx-ax-t*dx,sy-ay-t*dy)<16||(Math.abs(sx-lx)<44&&Math.abs(sy-ly)<16))return {t:'obody',o}}
   let bp=null,bd=24;for(const [x,y] of ends()){const [px,py]=W2S(x,y),d=Math.hypot(px-sx,py-sy);if(d<bd){bd=d;bp={t:'pt',x0:x,y0:y}}}
   if(bp)return bp;
-  {const [x,y]=S2W(sx,sy);const us=S.units.filter(u=>{const g=unitGeo(u);return g&&inPoly(x,y,g.pts)}).sort((a,b)=>(b.k==='wall')-(a.k==='wall'));if(us.length&&!(hit(sx,sy)||{}).k?.match(/seg|op|note/))return {t:'unit',u:us[0]}}
-  const h=hit(sx,sy);if(h)return h.k==='wall'?{t:'wall',w:h.o}:h.k==='seg'?{t:'seg',h:h.o}:h.k==='op'?{t:'obody',o:h.o}:{t:'note',n:h.o};
+  {const [x,y]=S2W(sx,sy);const us=S.units.filter(u=>{const g=unitGeo(u);return g&&inPoly(x,y,g.pts)}).sort((a,b)=>(b.k==='wall')-(a.k==='wall'));if(us.length&&!(hit(sx,sy,true)||{}).k?.match(/seg|op|note/))return {t:'unit',u:us[0]}}
+  const h=hit(sx,sy,true);if(h)return h.k==='wall'?{t:'wall',w:h.o}:h.k==='seg'?{t:'seg',h:h.o}:h.k==='op'?{t:'obody',o:h.o}:{t:'note',n:h.o};
   if(inside){const [x,y]=S2W(sx,sy),r=roomAt(x,y);if(r)return {t:'room',r}}
   return null}
 function mover(d,dx,dy,nx,ny){
@@ -812,7 +817,7 @@ function end(e){
     if(d.t==='note'){sel={k:'note',o:d.n};draw();d.n.room?openRoom(null,d.n):openNote(d.n,false);return}
     if(d.t==='oend'||d.t==='obody'){sel={k:'op',o:d.o};draw();openOp(d.o,false);return}
     if(d.t==='room'){const [x,y]=S2W(s[0],s[1]),R=roomHere(x,y);if(R){openRoom(R);return}}
-    const h=hit(s[0],s[1]);if(h&&h.k==='wall'){sel=h;draw();openWall(h.o);return}
+    const h=hit(s[0],s[1]);if(h&&h.k==='wall'){sel=h;draw();openWall(h.o);return}if(h&&h.k==='seg'){openSeg(h.o.g,h.o.w);return}if(h&&h.k==='op'){sel=h;draw();openOp(h.o,false);return}
     if(d.t==='pt'){const w=S.walls.find(w=>(w.x1===d.x0&&w.y1===d.y0)||(w.x2===d.x0&&w.y2===d.y0));if(w){sel={k:'wall',o:w};draw();openWall(w)}}
     return}
   if(draft){const d=draft;draft=null;

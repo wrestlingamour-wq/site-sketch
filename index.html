@@ -961,11 +961,11 @@ async function lzConnect(st){
   let dev;try{dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:LSVC})}
   catch(e){lzLog('requestDevice: '+e.name+' '+e.message);st(e.name==='NotFoundError'?'No meter chosen. Turn the D5T’s Bluetooth on and try again.':e.name==='SecurityError'?'Bluetooth is blocked inside this view. Copy the log and send it to Claude.':'Couldn’t open Bluetooth: '+e.message);return}
   st('Connecting to '+(dev.name||'meter')+'…');lzLog('device: '+(dev.name||'(no name)')+' id '+dev.id);
-  try{const g=await dev.gatt.connect();LZ.dev=dev;dev.addEventListener('gattserverdisconnected',()=>{lzLog('disconnected');LZ.dev=null;st('Disconnected')});
+  try{const g=await dev.gatt.connect();LZ.dev=dev;dev.addEventListener('gattserverdisconnected',()=>{lzLog('disconnected');LZ.dev=null;if(LZ.keepMsg)LZ.keepMsg=0;else st('Disconnected')});
     let tsv=null;try{tsv=await g.getPrimaryService(0x1910)}catch(e){}
     if(tsv){let nc=null,wc=null;try{nc=await tsv.getCharacteristic(0x2b10);wc=await tsv.getCharacteristic(0x2b11)}catch(e){lzLog('tuya chars: '+e.message)}
       if(nc&&wc){const T=LZ.tuya;
-        if(!T.key||T.key.length<6){st('This is a Smart Life meter. Type its local key in the box below, then Connect again.');lzLog('tuya service found, no local key set');try{dev.gatt.disconnect()}catch(e){}return}
+        if(!T.key||T.key.length<6){st('This is a Smart Life meter. Type its local key in the box below, then Connect again.');lzLog('tuya service found, no local key set');LZ.keepMsg=1;try{dev.gatt.disconnect()}catch(e){}const k=document.getElementById('tyk');if(k){k.focus();k.style.outline='3px solid #f5c400'}return}
         lzLog('Smart Life meter: starting handshake');st('Unlocking the meter…');let readyAt=0;
         const wr=async b=>{try{if(wc.writeValueWithoutResponse&&wc.properties.writeWithoutResponse)await wc.writeValueWithoutResponse(b);else await wc.writeValue(b)}catch(e){await wc.writeValue(b)}};
         const T2=TB.create({deviceId:T.id.trim(),uuid:T.uuid.trim(),localKey:T.key,write:wr,log:lzLog,
@@ -975,7 +975,7 @@ async function lzConnect(st){
             const d=T.dp!=null?dps.find(x=>x.id===T.dp):dps.find(x=>x.type===2&&x.value>0);
             if(d&&typeof d.value==='number'&&d.value>0){lzLog('→ reading '+d.value+' mm');lzDeliver(d.value)}}});
         await nc.startNotifications();nc.addEventListener('characteristicvaluechanged',e=>T2.onNotify(new Uint8Array(e.target.value.buffer.slice(e.target.value.byteOffset,e.target.value.byteOffset+e.target.value.byteLength))));
-        try{await T2.start()}catch(e){lzLog('tuya: '+e.message);st('Couldn’t unlock the meter: '+e.message);try{dev.gatt.disconnect()}catch(_){}return}
+        try{await T2.start()}catch(e){lzLog('tuya: '+e.message);st('Couldn’t unlock the meter: '+e.message);LZ.keepMsg=1;try{dev.gatt.disconnect()}catch(_){}return}
         st(`Connected to the Smart Life meter. Take a measurement.`);const b=document.getElementById('lzs');if(b)b.textContent='connected';return}}
     const svcs=await g.getPrimaryServices();let nn=0;
     for(const sv of svcs){lzLog('service '+sv.uuid);let cs=[];try{cs=await sv.getCharacteristics()}catch(e){lzLog('  chars error '+e.message)}
@@ -991,9 +991,9 @@ function openLaser(){
   <p id="lzst" class="calc">${LZ.dev?'Connected to '+esc(LZ.dev.name||'meter'):''}</p>
   <label style="display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15px"><input type="checkbox" id="lza" style="width:22px;height:22px" ${LZ.auto?'checked':''}> After a wall reading, jump to the next wall</label>
   <h3>Smart Life meter</h3><p>For the Smart Life laser. Type the local key from meter_key.txt on your PC. It stays on this phone.</p>
-  <label>Device ID<input id="tyid" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(LZ.tuya.id)}"></label>
-  <label>UUID<input id="tyuu" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(LZ.tuya.uuid)}"></label>
-  <label>Local key<input id="tyk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(LZ.tuya.key)}"></label>
+  <label style="display:block;margin:6px 0">Device ID<input style="display:block;width:100%" id="tyid" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(LZ.tuya.id)}"></label>
+  <label style="display:block;margin:6px 0">UUID<input style="display:block;width:100%" id="tyuu" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(LZ.tuya.uuid)}"></label>
+  <label style="display:block;margin:6px 0">Local key<input style="display:block;width:100%" id="tyk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(LZ.tuya.key)}"></label>
   <label style="display:flex;gap:10px;align-items:center;margin:6px 0;font-size:15px"><input type="checkbox" id="tyks" style="width:22px;height:22px"> Show key</label>
   <p id="tyst" class="calc">${LZ.tuya.key?'Key saved ('+LZ.tuya.key.length+' characters)'+(LZ.tuya.dp!=null?' · reading from DP '+LZ.tuya.dp:''):'No key saved yet'}</p>
   <h3>Teach it a reading</h3><p>If readings don’t appear, take one measurement, then type exactly what the meter’s screen shows (in metres, e.g. 2.345).</p>

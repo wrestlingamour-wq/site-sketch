@@ -1817,6 +1817,7 @@ const SLT={
   fence:{n:'Fence',d:'Palisade, mesh or post and wire',L:20000,W:0},
   lx:{n:'Level crossing',d:'Road over the lines, deck and full or half barriers',L:24000,W:7300},
   atp:{n:'Anti-trespass',d:'Anti-trespass mats, panels or timber cattle grid',L:3000,W:2600},
+  carpark:{n:'Car park',d:'Tarmac with marked bays, accessible bays and aisle',L:24000,W:16000},
   area:{n:'Area',d:'Grass, tarmac, concrete, ballast or compound',L:10000,W:6000},
   stairs:{n:'Steps / ramp',d:'Stair flight or ramp with direction arrow',L:4000,W:2000},
   dim:{n:'Dimension',d:'Measured line between two points',L:5000,W:0},
@@ -1873,6 +1874,9 @@ function slText(D,t,x,y,opt){opt=opt||{};if(SLQ&&!opt.scr&&!opt.now&&SLQO){SLQ.p
   g.font=(opt.b?'700 ':'600 ')+fs+'px "Hanken Grotesk",Helvetica,Arial,sans-serif';g.textAlign=opt.al||'center';g.textBaseline='middle';
   const lines=String(t).split('\n');lines.forEach((ln,i)=>{const yy=(i-(lines.length-1)/2)*fs*1.15;if(opt.halo){g.lineWidth=fs*.28;g.strokeStyle=opt.halo;g.lineJoin='round';g.strokeText(ln,0,yy)}g.fillStyle=opt.c||'#111';g.fillText(ln,0,yy)});g.restore()}
 const lw=(D,mm)=>Math.max(.6,mm*D.px);
+// largest font size (up to fs0) at which the text fits inside a box long x short (mm)
+function slFitFs(D,t,fs0,bold,long,short){const g=D.g,lines=String(t).split('\n'),f=fs0*D.px;g.save();g.font=(bold?'700 ':'600 ')+f+'px "Hanken Grotesk",Helvetica,Arial,sans-serif';const tw=Math.max(1,...lines.map(x=>g.measureText(x).width));g.restore();
+  const sc=Math.min(1,long*D.k/tw,short*D.k/(lines.length*f*1.15));return fs0*Math.max(.05,sc)}
 function slEdges(o){return o.edge==='both'?[-1,1]:o.edge==='bottom'?[1]:o.edge==='none'?[]:[-1]}
 const SLATP={mat:['Anti-trespass mats','#3b3b3b'],panel:['Anti-trespass panels','#7d8b96'],grid:['Timber cattle grid','#b08a5a']};
 let SLCUR=[],SLQ=null,SLQO=null;
@@ -1898,6 +1902,19 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
     else if(kd==='panel'){slFill(D,P,col,'#2e3a44',lw(D,.2));if(1000*k>=4)for(let j=-L+1000;j<L-1;j+=1000)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#2e3a44',lw(D,.12));slDots(D,P,'#3c4852',Math.max(3,1*D.px))}
     else{slFill(D,P,col,'#111',lw(D,.2));slDots(D,P,'#9a9a9a',Math.max(2.5,.8*D.px))}
     if(o.name&&o.name.trim()){const [tx,ty]=slW2(o,0,-(W+(1.8*D.px)/k));slText(D,o.name,tx,ty,{a:o.a,fs:1.8,halo:'#ffffffcc'})}return}
+  if(o.t==='carpark'){const P=slCorners(o);slFill(D,P,'#a7a7a4','#444',lw(D,.3));
+    const bw=Math.max(1800,o.bw||2400),bl=Math.max(3000,o.bl||4800),ais=6000,LL=Math.abs(o.L),WW=Math.abs(o.W),rows=WW>=2*bl+ais?2:1,wh='#ffffff',lt=lw(D,.12);let n=0;
+    for(let r=0;r<rows;r++){const y0=r===0?-WW/2:WW/2-bl,y1=y0+bl,back=r===0?y0:y1,front=r===0?y1:y0;let x=-LL/2;const ab=r===0?Math.max(0,o.ab|0):0;let i=0;
+      slLine(D,slW2(o,-LL/2,back),slW2(o,LL/2,back),wh,lt);
+      while(x+bw<=LL/2+1){const acc=i<ab,w=acc?bw+1200:bw;if(x+w>LL/2+1)break;
+        if(acc){const Z=[[x+bw,y0],[x+w,y0],[x+w,y1],[x+bw,y1]].map(p=>slW2(o,...p));slFill(D,Z,'#f3d64e',null);slHatch(D,Z,'#333',Math.max(3,1*D.px),lw(D,.08));
+          const B=[[x,y0],[x+bw,y0],[x+bw,y1],[x,y1]].map(p=>slW2(o,...p));slFill(D,B,'#6f8fc9',null);if(bw*k>14)slText(D,'♿',...slW2(o,x+bw/2,(y0+y1)/2),{a:o.a,fs:Math.min(4,bw*k/D.px*.45),c:'#fff',now:1})}
+        slLine(D,slW2(o,x,y0),slW2(o,x,y1),wh,lt);x+=w;i++;n++}
+      slLine(D,slW2(o,x,y0),slW2(o,x,y1),wh,lt)}
+    o._n=n;const ay0=rows===2?-WW/2+bl:(WW>=bl+ais?-WW/2+bl:-WW/2),ay1=rows===2?WW/2-bl:WW/2,am=(ay0+ay1)/2;
+    if(ay1-ay0>=ais*.8&&o.L*k>60){const ar=Math.min(3000,LL*.12);for(const sg of [-1,1]){const cx=sg*LL*.36;slLine(D,slW2(o,cx-ar/2,am),slW2(o,cx+ar/2,am),wh,lw(D,.25));const tip=slW2(o,cx+ar/2,am);slLine(D,tip,slW2(o,cx+ar/2-600,am-400),wh,lw(D,.25));slLine(D,tip,slW2(o,cx+ar/2-600,am+400),wh,lw(D,.25))}}
+    const nm=((o.name&&o.name.trim()?o.name:'')+(o.name&&o.name.trim()?'\n':'')+'('+n+' spaces'+(o.ab?', '+Math.min(o.ab|0,n)+' accessible':'')+')').toUpperCase();
+    if(o.name!==' ')slText(D,nm,...slW2(o,0,am),{a:o.a,fs:slFitFs(D,nm,2.4,1,LL*.5,Math.max(800,ay1-ay0)*.6),b:1,c:'#111',halo:'#ffffffcc',stay:1});return}
   if(o.t==='area'){const A=SLAREA[o.kind||'grass'];const P=slCorners(o);slFill(D,P,A[1],'#555',lw(D,.18),o.kind==='compound'?[6,4]:null);
     if(o.kind==='grass')slDots(D,P,'#7fa45a',Math.max(5,1.6*D.px));if(o.kind==='ballast')slDots(D,P,'#9b8f7c',Math.max(3,1*D.px));if(o.kind==='concrete')slDots(D,P,'#b8b8b2',Math.max(4,1.4*D.px));
     if(o.name)slText(D,o.name,o.x,o.y,{a:Math.abs(o.L)<Math.abs(o.W)?o.a+90:o.a,fs:2.2,c:'#333',halo:'#ffffffcc'});return}
@@ -1928,7 +1945,7 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
     else{slFill(D,P,'#e3d3bf',null);slHatch(D,P,'#b59f86',Math.max(5,2*D.px),lw(D,.1));slFill(D,P,null,'#222',lw(D,.5))}
     if(st==='remove'){slLine(D,P[0],P[2],'#d0021b',lw(D,.35));slLine(D,P[1],P[3],'#d0021b',lw(D,.35))}
     const nm=(o.name||(o.t==='cabin'?'Cabin':'Building'))+(st==='remove'&&o.name!==' '?'\n(to be removed)':st==='proposed'&&o.t!=='cabin'?'\n(proposed)':'');
-    const fit=Math.min(2.6,(Math.min(o.L,o.W)*k/D.px)/2.2);slText(D,nm.toUpperCase(),o.x,o.y,{a:o.L>=o.W?o.a:o.a+90,fs:Math.max(1.7,fit),b:1,c:st==='proposed'||st==='remove'?'#b0001a':'#222',halo:fit<1.7?'#ffffffdd':null});return}
+    const lg=Math.max(Math.abs(o.L),Math.abs(o.W)),sh=Math.min(Math.abs(o.L),Math.abs(o.W));slText(D,nm.toUpperCase(),o.x,o.y,{a:o.L>=o.W?o.a:o.a+90,fs:slFitFs(D,nm.toUpperCase(),2.6,1,lg*.88,sh*.8),b:1,stay:1,c:st==='proposed'||st==='remove'?'#b0001a':'#222'});return}
   if(o.t==='stairs'){const P=slCorners(o);slFill(D,P,'#f2f2f0','#333',lw(D,.3));const n=Math.max(2,Math.round(o.L/280));if(!o.ramp)for(let i=1;i<n;i++){const x=-L+i*o.L/n;slLine(D,slW2(o,x,-W),slW2(o,x,W),'#555',lw(D,.12))}
     slLine(D,slW2(o,-L*.85,0),slW2(o,L*.8,0),'#333',lw(D,.2));const [ax,ay]=slW2(o,L*.85,0),[b1x,b1y]=slW2(o,L*.6,-W*.25),[b2x,b2y]=slW2(o,L*.6,W*.25);slPath(D,[[ax,ay],[b1x,b1y],[b2x,b2y]],1);g.fillStyle='#333';g.fill();
     slText(D,o.ramp?'RAMP UP':'UP',...slW2(o,-L*.45,0),{a:o.a,fs:1.8,halo:'#f2f2f0'});return}
@@ -1944,7 +1961,7 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
   if(o.t==='label'){if(o.lx!=null){slLine(D,[o.x,o.y],[o.lx,o.ly],'#111',lw(D,.15));const [px,py]=slP(D,o.lx,o.ly),[qx,qy]=slP(D,o.x,o.y),an=Math.atan2(py-qy,px-qx),h=lw(D,1.6);g.fillStyle='#111';g.beginPath();g.moveTo(px,py);g.lineTo(px-h*Math.cos(an-.35),py-h*Math.sin(an-.35));g.lineTo(px-h*Math.cos(an+.35),py-h*Math.sin(an+.35));g.fill()}
     slText(D,o.name||'Label',o.x,o.y,{fs:o.fs||2.5,b:o.bold,c:o.red?'#c00':'#111',halo:'#ffffffdd'});return}
 }
-const SLORD={area:0,track:1,lx:1.5,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,atp:7.5,dim:8,label:9};
+const SLORD={area:0,carpark:.5,track:1,lx:1.5,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,atp:7.5,dim:8,label:9};
 function slDrawAll(D,objs){SLCUR=objs;SLQ=[];try{for(const o of [...objs].sort((a,b)=>(SLORD[a.t]??5)-(SLORD[b.t]??5))){SLQO=o;try{slDrawObj(D,o)}catch(e){}}}finally{const q=SLQ;SLQ=null;SLQO=null;try{slPlaceLabels(D,objs,q)}catch(e){for(const l of q)slText(l.D,l.t,l.x,l.y,l.opt)}}}
 // Labels: keep each one with its own item, but move it along / beside the item so it never sits on another item or label.
 const SLLPRI={label:0,building:1,cabin:1,platform:2,lx:2,stairs:3,track:3,hatch:4,area:4,atp:4,fence:5,dim:6};
@@ -1968,21 +1985,14 @@ function slPlaceLabels(D,objs,q){if(!q.length)return;const T0=performance.now();
     const cost=P=>{let n=0;for(const b of obs){if(own.has(b.o)||cont.includes(b))continue;if(slPolyHit(P,b.P))n+=b.o.t==='lx'||b.o.t==='platform'||b.o.t==='building'||b.o.t==='cabin'?2:1}for(const Q of placed)if(slPolyHit(P,Q))n+=3;return n};
     let [lx,ly]=o.t==='label'?[0,0]:slLoc(o,l.x,l.y);const L=Math.abs(o.L||0)/2,W=slWid(o)/2;
     const cands=[[lx,ly,1,0]];
-    if(o.t!=='label'){const gap=.8*D.px/k,along=[0,.12,-.12,.25,-.25,.38,-.38,.5,-.5].map(f=>lx+f*2*L).filter(v=>Math.abs(v)<=L+1);
-      for(const sc of [1,.8,.65]){const hhW=hh*sc/k;const near=[ly];if(Math.abs(ly)>1)near.push(-ly);for(const sg of [1,-1])near.push(sg*(W+hhW+gap));
-        for(const py of near)for(const px of along)cands.push([px,py,sc,sc===1?0:sc===.8?1:2]);}}
+    if(o.t!=='label'&&!l.opt.stay){const gap=.8*D.px/k,along=[0,.12,-.12,.25,-.25,.38,-.38,.5,-.5].map(f=>lx+f*2*L).filter(v=>Math.abs(v)<=L+1);
+      for(const sc of [1,.8,.65,.5,.4]){const hhW=hh*sc/k;const near=[ly];if(Math.abs(ly)>1)near.push(-ly);for(const sg of [1,-1])near.push(sg*(W+hhW+gap),sg*(W+3*hhW+2*gap));
+        for(const py of near)for(const px of along)cands.push([px,py,sc,(1-sc)*6]);}}
     let best=null;for(const c of cands){const P=boxS(...slW2(o,c[0],c[1]),c[2]),n=cost(P),d=Math.hypot(c[0]-lx,c[1]-ly)*k/Math.max(1,fs),sc=n*40+c[3]*3+d;if(!best||sc<best.sc)best={sc,c,P}}
-    let lead=null;
-    if(best.sc>=40&&o.t!=='label'){// nowhere free beside the item: put the label in the nearest clear space and draw a leader line back to the item
-      const [ax,ay]=slP(D,...slW2(o,Math.max(-L,Math.min(L,lx)),0)),st=fs*1.4;let fb=null;
-      const lhit=(sx,sy)=>{const dx=sx-ax,dy=sy-ay,len=Math.hypot(dx,dy),P=slRectPts((ax+sx)/2,(ay+sy)/2,len/2,1,Math.atan2(dy,dx));let n=0;for(const b of obs)if(b.o!==o&&slPolyHit(P,b.P))n++;return n};
-      for(let r=1;r<=24&&!(fb&&r>fb.r0+2);r++)for(let i=0;i<16;i++){const t=i*Math.PI/8,sx=ax+Math.cos(t)*r*st,sy=ay+Math.sin(t)*r*st,P=slRectPts(sx,sy,tw*.8/2+pad,(hh-pad)*.8+pad,ang);if(cost(P)===0){const v=r+5*lhit(sx,sy);if(!fb||v<fb.v)fb={sx,sy,P,v,r0:fb?fb.r0:r}}}
-      if(fb){best={c:[0,0,.8],P:fb.P,scr:[fb.sx,fb.sy]};lead=[ax,ay,fb.sx,fb.sy]}}
-    placed.push(best.P);
-    if(lead){const [ax,ay,bx,by]=lead,P=best.P;let qx=bx,qy=by,dm=1e18;for(let i=0;i<4;i++){const [x1,y1]=P[i],[x2,y2]=P[(i+1)%4];for(let f=0;f<=1;f+=.25){const x=x1+(x2-x1)*f,y=y1+(y2-y1)*f,d=Math.hypot(x-ax,y-ay);if(d<dm){dm=d;qx=x;qy=y}}}
-      g.save();g.strokeStyle=l.opt.c||'#111';g.lineWidth=Math.max(.6,.15*D.px);g.beginPath();g.moveTo(qx,qy);g.lineTo(ax,ay);g.stroke();g.fillStyle=g.strokeStyle;g.beginPath();g.arc(ax,ay,Math.max(1.2,.45*D.px),0,7);g.fill();g.restore();
-      slText(D,l.t,best.scr[0],best.scr[1],Object.assign({},l.opt,{now:1,scr:1,al:'center',fs:(l.opt.fs||2.4)*.8}))}
-    else{const [wx,wy]=slW2(o,best.c[0],best.c[1]);slText(D,l.t,wx,wy,Object.assign({},l.opt,{now:1,fs:(l.opt.fs||2.4)*best.c[2]}))}}}
+    if(best.sc>=40){// no clear spot: keep it right beside its own item, small, where it covers least
+      let fb=null;for(const c of cands){if(c[1]!==ly||c[2]>.5)continue;const P=boxS(...slW2(o,c[0],c[1]),c[2]),n=cost(P),v=n*100+Math.abs(c[0]-lx)*k/Math.max(1,fs)+(c[2]<.5?5:0);if(!fb||v<fb.v)fb={v,c,P}}if(fb)best=fb}
+        placed.push(best.P);
+    {const [wx,wy]=slW2(o,best.c[0],best.c[1]);slText(D,l.t,wx,wy,Object.assign({},l.opt,{now:1,fs:(l.opt.fs||2.4)*best.c[2]}))}}}
 function slNorth(g,x,y,r,deg,col){g.save();g.translate(x,y);g.rotate(r2(deg||0));g.fillStyle=col||'#111';g.strokeStyle=col||'#111';g.lineWidth=Math.max(1,r*.06);
   g.beginPath();g.moveTo(0,-r);g.lineTo(r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.fill();g.beginPath();g.moveTo(0,-r);g.lineTo(-r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.stroke();
   g.font='700 '+(r*.62)+'px Helvetica,Arial,sans-serif';g.textAlign='center';g.textBaseline='bottom';g.fillText('N',0,-r*1.04);g.restore()}
@@ -2022,12 +2032,12 @@ function slBarPaint(){const o=slSel&&SL.objs.find(x=>x.id===slSel);const want=o?
 const slPics={};
 function slPic(t){if(slPics[t])return slPics[t];const c=document.createElement('canvas');c.width=360;c.height=128;const g=c.getContext('2d');g.fillStyle='#f4f1ea';g.fillRect(0,0,360,128);
   const o=slDefault(t,0,0);let L=o.L,W=slWid(o)||1000;if(t==='platform'){L=16000;o.L=L;o.W=W=4000;o.ymode='hatch';o.ramps=false;o.name='Platform'}if(t==='track'){L=o.L=14000}if(t==='yline'){o.L=L=8000}if(t==='coper'){o.L=L=6000}if(t==='hatch'||t==='tactile'){o.L=L=8000}
-  if(t==='fence'){o.L=L=12000;W=3000}if(t==='dim'){o.L=L=8000;W=3000;o.name='5000'}if(t==='label'){o.name='Label';o.lx=2500;o.ly=1200;L=8000;W=4000;o.x=-1500;o.y=-400}if(t==='area'){o.name='Grass'}if(t==='lx'){o.a=0;o.L=L=24000;W=11000;o.name=' '}if(t==='atp'){o.L=L=6000;W=3000;o.kind='grid'}
+  if(t==='fence'){o.L=L=12000;W=3000}if(t==='dim'){o.L=L=8000;W=3000;o.name='5000'}if(t==='label'){o.name='Label';o.lx=2500;o.ly=1200;L=8000;W=4000;o.x=-1500;o.y=-400}if(t==='area'){o.name='Grass'}if(t==='lx'){o.a=0;o.L=L=24000;W=11000;o.name=' '}if(t==='atp'){o.L=L=6000;W=3000;o.kind='grid'}if(t==='carpark'){o.L=L=24000;o.W=W=16000;o.name=' '}
   const k=Math.min(330/L,110/Math.max(W,800));slDrawObj({g,k,ox:-180/k,oy:-64/k,px:3.2},o);return slPics[t]=c.toDataURL()}
 function slDefault(t,x,y){const T=SLT[t],o={id:0,t,x,y,a:0,L:T.L,W:T.W};
   if(t==='platform')Object.assign(o,{name:'Platform 1',edge:'top',ymode:'line',yo:SLD.yo,coper:SLD.coper,tactile:true,ramps:true});
   if(t==='building')Object.assign(o,{name:'Station building',st:'existing'});if(t==='cabin')Object.assign(o,{name:'Welfare cabin',st:'proposed'});
-  if(t==='track')Object.assign(o,{name:'Up Main',dir:'+'});if(t==='fence')o.style='palisade';if(t==='area')Object.assign(o,{kind:'grass',name:''});if(t==='label')o.name='Label';if(t==='lx')Object.assign(o,{name:'',bar:'full',deck:9000,bo:2500});if(t==='atp')Object.assign(o,{kind:'mat',name:''});return o}
+  if(t==='track')Object.assign(o,{name:'Up Main',dir:'+'});if(t==='fence')o.style='palisade';if(t==='area')Object.assign(o,{kind:'grass',name:''});if(t==='label')o.name='Label';if(t==='lx')Object.assign(o,{name:'',bar:'full',deck:9000,bo:2500});if(t==='atp')Object.assign(o,{kind:'mat',name:''});if(t==='carpark')Object.assign(o,{name:'Car park',bw:2400,bl:4800,ab:2});return o}
 function slPalette(){open(`<h2>Add to the layout</h2><p>Tap one to place it in the middle of the screen, then drag it into position. Platforms and buildings line up with nearby track.</p><div class="slpal">${Object.keys(SLT).map(t=>`<button data-t="${t}"><img alt="" src="${slPic(t)}"><b>${esc(SLT[t].n)}</b><span>${esc(SLT[t].d)}</span></button>`).join('')}</div><div class="row"><button id="slp-x">Cancel</button></div>`);
   document.getElementById('slp-x').onclick=()=>{close();slDraw()};
   sheet.querySelectorAll('.slpal button').forEach(b=>b.onclick=()=>{const t=b.dataset.t,W=slc.clientWidth,H=slc.clientHeight,[cx,cy]=[slView.x+W/2/slView.k,slView.y+H/2/slView.k];
@@ -2058,6 +2068,7 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   if(o.t==='area')h+=seg('se-ak','Surface',Object.entries(SLAREA).map(([k,v])=>[k,v[0].replace('Site compound','Compound')]),o.kind||'grass');
   if(o.t==='stairs')h+=seg('se-sr','Type',[['','Steps'],['1','Ramp']],o.ramp?'1':'');
   if(o.t==='lx')h+=seg('se-bar','Barriers',[['full','Full (4)'],['half','Half (2)'],['none','None']],o.bar||'full')+seg('se-au','Deck',[['auto','Fit the tracks'],['fixed','Set length']],o.auto===false?'fixed':'auto')+`<div class="two">${num('se-dk','Deck length if set (mm)',o.deck||9000)}${num('se-bo','Barrier back from deck (mm)',o.bo??2500)}</div>`+seg('se-ls','Label side',[['+','Right'],['-','Left']],o.lside||'+')+'<p>Length = whole road shown; width = road width. The deck covers the lines; set its length to span both tracks.</p>';
+  if(o.t==='carpark')h+=`<div class="two">${num('se-bw','Bay width (mm)',o.bw||2400)}${num('se-bl','Bay length (mm)',o.bl||4800)}</div><div class="two">${num('se-ab','Accessible bays',o.ab||0)}<div></div></div>`;
   if(o.t==='atp')h+=seg('se-atk','Type',Object.entries(SLATP).map(([k,v])=>[k,v[0].replace('Anti-trespass ','').replace('Timber cattle grid','Timber cattle grid')]),o.kind||'mat');
   if(o.t==='label')h+=seg('se-lf','Size',[['2','Small'],['2.5','Normal'],['3.5','Large']],String(o.fs||2.5))+`<label class="sltg"><input type="checkbox" id="se-red" ${o.red?'checked':''}> Red (proposed / warning)</label><label class="sltg"><input type="checkbox" id="se-ar" ${o.lx!=null?'checked':''}> Arrow (drag the green dot to point it)</label>`;
   h+=`<div class="row"><button id="se-x" class="bad">Delete</button><button class="go" id="se-ok">Save</button></div>`;
@@ -2067,7 +2078,7 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   $('se-x').onclick=()=>{slSnap();SL.objs=SL.objs.filter(x=>x!==o);slSel=null;close();slSave();slDraw()};
   $('se-ok').onclick=()=>{slSnap();o.name=$('se-n').value.trim();const L=nv('se-L'),W=nv('se-W'),a=nv('se-a');if(L>0)o.L=L;if(W>0)o.W=W;if(a!=null)o.a=a;
     if(o.t==='track')o.dir=sv('se-dir');if(o.t==='platform'){o.edge=sv('se-edge');o.ymode=sv('se-ym');const yo=nv('se-yo'),cp=nv('se-cp');if(yo>0)o.yo=yo;if(cp>0)o.coper=cp;o.tactile=$('se-tc').checked;o.ramps=$('se-rp').checked}
-    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');if(o.t==='lx'){o.bar=sv('se-bar');o.auto=sv('se-au')!=='fixed';const dk=nv('se-dk'),bo=nv('se-bo');if(dk>0)o.deck=dk;if(bo!=null&&bo>=0)o.bo=bo;o.lside=sv('se-ls')}if(o.t==='atp')o.kind=sv('se-atk');
+    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');if(o.t==='lx'){o.bar=sv('se-bar');o.auto=sv('se-au')!=='fixed';const dk=nv('se-dk'),bo=nv('se-bo');if(dk>0)o.deck=dk;if(bo!=null&&bo>=0)o.bo=bo;o.lside=sv('se-ls')}if(o.t==='atp')o.kind=sv('se-atk');if(o.t==='carpark'){const bw=nv('se-bw'),bl=nv('se-bl'),ab=nv('se-ab');if(bw>=1800)o.bw=bw;if(bl>=3000)o.bl=bl;if(ab!=null&&ab>=0)o.ab=Math.round(ab)}
     if(o.t==='label'){o.fs=parseFloat(sv('se-lf'))||2.5;o.red=$('se-red').checked;if($('se-ar').checked&&o.lx==null){o.lx=o.x+50/slView.k;o.ly=o.y+50/slView.k}if(!$('se-ar').checked){o.lx=o.ly=null}}
     close();slSel=o.id;slSave();slDraw()}}
 // ---------- drawing info ----------
@@ -2162,7 +2173,7 @@ async function slPDF(){if(!SL.objs.length){open(`<h2>Nothing to draw yet</h2><p>
     else keyRows.push([t,SLT[t].n==='Track'?'Track (rails, sleepers, ballast, CL)':SLT[t].n])}
   const seen=new Set();for(const [kk,lab] of keyRows){if(seen.has(kk))continue;seen.add(kk);const c=document.createElement('canvas');c.width=200;c.height=60;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,200,60);
     let o;if(kk.startsWith('b-')){o=slDefault(kk==='b-proposed'?'cabin':'building',0,0);o.st=kk.slice(2);o.name=' '}else if(kk.startsWith('a-')){o=slDefault('area',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('t-')){o=slDefault('atp',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('f-')){o=slDefault('fence',0,0);o.style=kk.slice(2);o.name=' '}else o=slDefault(kk,0,0);
-    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'||kk.startsWith('f-')){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk==='lx'){o.L=10000;o.W=2400;o.deck=4000;o.bo=1200;o.name=' '}else if(kk.startsWith('t-')){o.L=10000;o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
+    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'||kk.startsWith('f-')){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk==='lx'){o.L=10000;o.W=2400;o.deck=4000;o.bo=1200;o.name=' '}else if(kk==='carpark'){o.L=10000;o.W=5000;o.name=' ';o.ab=1}else if(kk.startsWith('t-')){o.L=10000;o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
     const kq=180/10000;slDrawObj({g,k:kq,ox:-100/kq,oy:-30/kq,px:4},o);if(kk==='fence'){}
     pdf.addImage(c.toDataURL('image/png'),'PNG',x0,y-3,16,4.8);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.text(lab,x0+19,y);y+=6.2}
   // notes

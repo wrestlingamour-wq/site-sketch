@@ -1932,17 +1932,19 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
   if(o.t==='stairs'){const P=slCorners(o);slFill(D,P,'#f2f2f0','#333',lw(D,.3));const n=Math.max(2,Math.round(o.L/280));if(!o.ramp)for(let i=1;i<n;i++){const x=-L+i*o.L/n;slLine(D,slW2(o,x,-W),slW2(o,x,W),'#555',lw(D,.12))}
     slLine(D,slW2(o,-L*.85,0),slW2(o,L*.8,0),'#333',lw(D,.2));const [ax,ay]=slW2(o,L*.85,0),[b1x,b1y]=slW2(o,L*.6,-W*.25),[b2x,b2y]=slW2(o,L*.6,W*.25);slPath(D,[[ax,ay],[b1x,b1y],[b2x,b2y]],1);g.fillStyle='#333';g.fill();
     slText(D,o.ramp?'RAMP UP':'UP',...slW2(o,-L*.45,0),{a:o.a,fs:1.8,halo:'#f2f2f0'});return}
-  if(o.t==='fence'){const col=o.st==='proposed'?'#d0021b':'#1e7a34';slLine(D,slW2(o,-L,0),slW2(o,L,0),col,lw(D,.35),o.style==='temp'?[lw(D,2),lw(D,1)]:null);
-    const step=2500;if(step*k>6)for(let s=-L;s<=L+1;s+=step){const [px,py]=slP(D,...slW2(o,s,0)),r=lw(D,.5);g.fillStyle=col;g.fillRect(px-r,py-r,2*r,2*r)}
+  if(o.t==='fence'){const col=o.st==='proposed'?'#d0021b':'#1e7a34',tim=o.style==='timber';
+    if(tim){const br='#8a5a2b';for(const e of [-110,110])slLine(D,slW2(o,-L,e),slW2(o,L,e),br,lw(D,.3));if(150*k>2.5)for(let s=-L+75;s<L;s+=150)slLine(D,slW2(o,s,-110),slW2(o,s,110),br,lw(D,.08));slLine(D,slW2(o,-L,0),slW2(o,L,0),col,lw(D,.15))}
+    else slLine(D,slW2(o,-L,0),slW2(o,L,0),col,lw(D,.35),o.style==='temp'?[lw(D,2),lw(D,1)]:null);
+    const step=tim?1800:2500;if(step*k>6)for(let s=-L;s<=L+1;s+=step){const [px,py]=slP(D,...slW2(o,s,0)),r=lw(D,.5);g.fillStyle=col;g.fillRect(px-r,py-r,2*r,2*r)}
     if(o.style==='palisade'&&400*k>3)for(let s=-L+200;s<L;s+=400)slLine(D,slW2(o,s,-150),slW2(o,s,150),col,lw(D,.1));
-    const nm=o.name||({palisade:'Palisade fence',mesh:'Mesh fence',post:'Post & wire fence',temp:'Temporary fence (Heras)'}[o.style||'palisade']);const [tx,ty]=slW2(o,0,-(2*D.px)/k);slText(D,nm,tx,ty,{a:o.a,fs:1.9,c:col,halo:'#ffffffcc'});return}
+    const nm=o.name||({palisade:'Palisade fence',mesh:'Mesh fence',post:'Post & wire fence',timber:'Timber fence',temp:'Temporary fence (Heras)'}[o.style||'palisade']);const [tx,ty]=slW2(o,0,-(2*D.px)/k);slText(D,nm,tx,ty,{a:o.a,fs:1.9,c:col,halo:'#ffffffcc'});return}
   if(o.t==='dim'){const a=slW2(o,-L,0),b=slW2(o,L,0),col='#c0392b';slLine(D,a,b,col,lw(D,.18));for(const p of [a,b]){const [px,py]=slP(D,...p),t=lw(D,1),c=Math.cos(r2(o.a+45)),s=Math.sin(r2(o.a+45));g.strokeStyle=col;g.lineWidth=lw(D,.3);g.beginPath();g.moveTo(px-c*t,py-s*t);g.lineTo(px+c*t,py+s*t);g.stroke();
       const cc=Math.cos(r2(o.a+90)),ss=Math.sin(r2(o.a+90)),e=lw(D,1.6);g.lineWidth=lw(D,.12);g.beginPath();g.moveTo(px-cc*e,py-ss*e);g.lineTo(px+cc*e,py+ss*e);g.stroke()}
     const [tx,ty]=slW2(o,0,-(1.6*D.px)/k);slText(D,o.name||Math.round(o.L)+'',tx,ty,{a:o.a,fs:2,halo:'#ffffffcc'});return}
   if(o.t==='label'){if(o.lx!=null){slLine(D,[o.x,o.y],[o.lx,o.ly],'#111',lw(D,.15));const [px,py]=slP(D,o.lx,o.ly),[qx,qy]=slP(D,o.x,o.y),an=Math.atan2(py-qy,px-qx),h=lw(D,1.6);g.fillStyle='#111';g.beginPath();g.moveTo(px,py);g.lineTo(px-h*Math.cos(an-.35),py-h*Math.sin(an-.35));g.lineTo(px-h*Math.cos(an+.35),py-h*Math.sin(an+.35));g.fill()}
     slText(D,o.name||'Label',o.x,o.y,{fs:o.fs||2.5,b:o.bold,c:o.red?'#c00':'#111',halo:'#ffffffdd'});return}
 }
-const SLORD={area:0,track:1,lx:1.5,atp:1.6,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,dim:8,label:9};
+const SLORD={area:0,track:1,lx:1.5,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,atp:7.5,dim:8,label:9};
 function slDrawAll(D,objs){SLCUR=objs;for(const o of [...objs].sort((a,b)=>(SLORD[a.t]??5)-(SLORD[b.t]??5)))try{slDrawObj(D,o)}catch(e){}}
 function slNorth(g,x,y,r,deg,col){g.save();g.translate(x,y);g.rotate(r2(deg||0));g.fillStyle=col||'#111';g.strokeStyle=col||'#111';g.lineWidth=Math.max(1,r*.06);
   g.beginPath();g.moveTo(0,-r);g.lineTo(r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.fill();g.beginPath();g.moveTo(0,-r);g.lineTo(-r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.stroke();
@@ -2015,7 +2017,7 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
     +`<div class="two">${num('se-yo','Yellow line back from edge (mm)',o.yo??SLD.yo)}${num('se-cp','Coper depth (mm)',o.coper??SLD.coper)}</div>
     <label class="sltg"><input type="checkbox" id="se-tc" ${o.tactile!==false?'checked':''}> Tactile paving behind copers</label><label class="sltg"><input type="checkbox" id="se-rp" ${o.ramps!==false?'checked':''}> Ramps at the ends</label>`}
   if(o.t==='building'||o.t==='cabin')h+=seg('se-st','Status',[['existing','Existing'],['proposed','Proposed'],['remove','To remove']],o.st||(o.t==='cabin'?'proposed':'existing'));
-  if(o.t==='fence')h+=seg('se-fs','Type',[['palisade','Palisade'],['mesh','Mesh'],['post','Post & wire'],['temp','Heras']],o.style||'palisade')+seg('se-st','Status',[['existing','Existing'],['proposed','Proposed']],o.st||'existing');
+  if(o.t==='fence')h+=seg('se-fs','Type',[['palisade','Palisade'],['mesh','Mesh'],['post','Post & wire'],['timber','Timber'],['temp','Heras']],o.style||'palisade')+seg('se-st','Status',[['existing','Existing'],['proposed','Proposed']],o.st||'existing');
   if(o.t==='area')h+=seg('se-ak','Surface',Object.entries(SLAREA).map(([k,v])=>[k,v[0].replace('Site compound','Compound')]),o.kind||'grass');
   if(o.t==='stairs')h+=seg('se-sr','Type',[['','Steps'],['1','Ramp']],o.ramp?'1':'');
   if(o.t==='lx')h+=seg('se-bar','Barriers',[['full','Full (4)'],['half','Half (2)'],['none','None']],o.bar||'full')+seg('se-au','Deck',[['auto','Fit the tracks'],['fixed','Set length']],o.auto===false?'fixed':'auto')+`<div class="two">${num('se-dk','Deck length if set (mm)',o.deck||9000)}${num('se-bo','Barrier back from deck (mm)',o.bo??2500)}</div>`+seg('se-ls','Label side',[['+','Right'],['-','Left']],o.lside||'+')+'<p>Length = whole road shown; width = road width. The deck covers the lines; set its length to span both tracks.</p>';
@@ -2118,11 +2120,12 @@ async function slPDF(){if(!SL.objs.length){open(`<h2>Nothing to draw yet</h2><p>
     else if(t==='building'){const B=SL.objs.filter(o=>o.t==='building'||o.t==='cabin').map(o=>o.st||(o.t==='cabin'?'proposed':'existing'));if(B.includes('existing'))keyRows.push(['b-existing','Existing building']);if(B.includes('proposed'))keyRows.push(['b-proposed','Proposed building / cabin']);if(B.includes('remove'))keyRows.push(['b-remove','Building to be removed'])}
     else if(t==='area'){for(const kd of new Set(SL.objs.filter(o=>o.t==='area').map(o=>o.kind||'grass')))keyRows.push(['a-'+kd,SLAREA[kd][0]])}
     else if(t==='atp'){for(const kd of new Set(SL.objs.filter(o=>o.t==='atp').map(o=>o.kind||'mat')))keyRows.push(['t-'+kd,SLATP[kd][0]])}
+    else if(t==='fence'){const FN={palisade:'Palisade fence',mesh:'Mesh fence',post:'Post & wire fence',timber:'Timber fence',temp:'Temporary fence (Heras)'};for(const kd of new Set(SL.objs.filter(o=>o.t==='fence').map(o=>o.style||'palisade')))keyRows.push(['f-'+kd,FN[kd]||'Fence'])}
     else if(t==='lx'){keyRows.push(['lx','Level crossing (deck, barriers, stop lines)'])}
     else keyRows.push([t,SLT[t].n==='Track'?'Track (rails, sleepers, ballast, CL)':SLT[t].n])}
   const seen=new Set();for(const [kk,lab] of keyRows){if(seen.has(kk))continue;seen.add(kk);const c=document.createElement('canvas');c.width=200;c.height=60;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,200,60);
-    let o;if(kk.startsWith('b-')){o=slDefault(kk==='b-proposed'?'cabin':'building',0,0);o.st=kk.slice(2);o.name=' '}else if(kk.startsWith('a-')){o=slDefault('area',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('t-')){o=slDefault('atp',0,0);o.kind=kk.slice(2)}else o=slDefault(kk,0,0);
-    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk==='lx'){o.L=10000;o.W=2400;o.deck=4000;o.bo=1200;o.name=' '}else if(kk.startsWith('t-')){o.L=10000;o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
+    let o;if(kk.startsWith('b-')){o=slDefault(kk==='b-proposed'?'cabin':'building',0,0);o.st=kk.slice(2);o.name=' '}else if(kk.startsWith('a-')){o=slDefault('area',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('t-')){o=slDefault('atp',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('f-')){o=slDefault('fence',0,0);o.style=kk.slice(2);o.name=' '}else o=slDefault(kk,0,0);
+    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'||kk.startsWith('f-')){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk==='lx'){o.L=10000;o.W=2400;o.deck=4000;o.bo=1200;o.name=' '}else if(kk.startsWith('t-')){o.L=10000;o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
     const kq=180/10000;slDrawObj({g,k:kq,ox:-100/kq,oy:-30/kq,px:4},o);if(kk==='fence'){}
     pdf.addImage(c.toDataURL('image/png'),'PNG',x0,y-3,16,4.8);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.text(lab,x0+19,y);y+=6.2}
   // notes

@@ -1815,6 +1815,8 @@ const SLT={
   hatch:{n:'Yellow hatching',d:'Hatched area, e.g. platform edge zone',L:10000,W:1500},
   tactile:{n:'Tactile paving',d:'Blister / corduroy hazard paving',L:10000,W:400},
   fence:{n:'Fence',d:'Palisade, mesh or post and wire',L:20000,W:0},
+  lx:{n:'Level crossing',d:'Road over the lines, deck and full or half barriers',L:24000,W:7300},
+  atp:{n:'Anti-trespass',d:'Anti-trespass mats, panels or timber cattle grid',L:3000,W:2600},
   area:{n:'Area',d:'Grass, tarmac, concrete, ballast or compound',L:10000,W:6000},
   stairs:{n:'Steps / ramp',d:'Stair flight or ramp with direction arrow',L:4000,W:2000},
   dim:{n:'Dimension',d:'Measured line between two points',L:5000,W:0},
@@ -1872,7 +1874,23 @@ function slText(D,t,x,y,opt){opt=opt||{};const g=D.g,[sx,sy]=opt.scr?[x,y]:slP(D
   const lines=String(t).split('\n');lines.forEach((ln,i)=>{const yy=(i-(lines.length-1)/2)*fs*1.15;if(opt.halo){g.lineWidth=fs*.28;g.strokeStyle=opt.halo;g.lineJoin='round';g.strokeText(ln,0,yy)}g.fillStyle=opt.c||'#111';g.fillText(ln,0,yy)});g.restore()}
 const lw=(D,mm)=>Math.max(.6,mm*D.px);
 function slEdges(o){return o.edge==='both'?[-1,1]:o.edge==='bottom'?[1]:o.edge==='none'?[]:[-1]}
+const SLATP={mat:['Anti-trespass mats','#3b3b3b'],panel:['Anti-trespass panels','#7d8b96'],grid:['Timber cattle grid','#b08a5a']};
+let SLCUR=[];
 function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
+  if(o.t==='lx'){const P=slCorners(o),dk=Math.min(o.L,o.deck||9000)/2,bo=o.bo??2500,bar=o.bar||'full';
+    slFill(D,P,'#a7a7a7','#555',lw(D,.2));const DK=slBand(D,o,-dk,dk,-W,W);slFill(D,DK,'#6e6e6e','#333',lw(D,.25));
+    if(1200*k>=4)for(let j=-dk+1200;j<dk-1;j+=1200)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#555',lw(D,.08));
+    g.save();slPath(D,DK,1);g.clip();for(const t of SLCUR.filter(q=>q.t==='track')){const tl=t.L/2,g2=(t.gauge||SLD.gauge)/2;for(const sd of [-1,1])slLine(D,slW2(t,-tl,sd*g2),slW2(t,tl,sd*g2),'#111',Math.max(1.4,70*k,lw(D,.45)))}g.restore();
+    for(const s2 of [-1,1]){slLine(D,slW2(o,s2*dk,0),slW2(o,s2*L,0),'#fff',lw(D,.15),[lw(D,2),lw(D,1.5)]);const xs=s2*Math.min(L-200,dk+bo+1200);slLine(D,slW2(o,xs,-W),slW2(o,xs,W),'#fff',lw(D,.35));
+      const xb=s2*Math.min(L-100,dk+bo),sides=bar==='full'?[-1,1]:bar==='half'?[s2]:[];
+      for(const sy of sides){const root=slW2(o,xb,sy*(W+450)),tip=slW2(o,xb,bar==='full'?sy*W*.04:-sy*W*.0);slLine(D,root,tip,'#fff',lw(D,.55));slLine(D,root,tip,'#d0021b',lw(D,.55),[lw(D,.9),lw(D,.9)]);
+        const [px,py]=slP(D,...root),r=Math.max(2,350*k);g.fillStyle='#222';g.fillRect(px-r,py-r,2*r,2*r);g.fillStyle='#ff2a2a';g.beginPath();g.arc(px,py,r*.55,0,7);g.fill()}}
+    {const tl=((o.name&&o.name.trim()?o.name+'\n':'')+'LEVEL CROSSING'+(bar==='full'?'\n(full barriers)':bar==='half'?'\n(half barriers)':'')),mx=Math.max(...tl.split('\n').map(x=>x.length)),half=mx*1.9*D.px*.3/k;const [tx,ty]=slW2(o,-(dk+Math.min(L-dk,bo+4000)),(W+half+500)*(o.lside==='-'?-1:1));slText(D,tl,tx,ty,{a:o.a+90,fs:1.9,b:1,halo:'#ffffffcc'})}return}
+  if(o.t==='atp'){const P=slCorners(o),kd=o.kind||'mat',col=SLATP[kd][1];
+    if(kd==='grid'){slFill(D,P,col,'#5a3e22',lw(D,.2));if(180*k>=2.5)for(let j=-L+90;j<L;j+=180)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#6b4a2a',lw(D,.08));else slHatch(D,P,'#6b4a2a',Math.max(3,1*D.px),lw(D,.08))}
+    else if(kd==='panel'){slFill(D,P,col,'#2e3a44',lw(D,.2));if(1000*k>=4)for(let j=-L+1000;j<L-1;j+=1000)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#2e3a44',lw(D,.12));slDots(D,P,'#3c4852',Math.max(3,1*D.px))}
+    else{slFill(D,P,col,'#111',lw(D,.2));slDots(D,P,'#9a9a9a',Math.max(2.5,.8*D.px))}
+    if(o.name&&o.name.trim()){const [tx,ty]=slW2(o,0,-(W+(1.8*D.px)/k));slText(D,o.name,tx,ty,{a:o.a,fs:1.8,halo:'#ffffffcc'})}return}
   if(o.t==='area'){const A=SLAREA[o.kind||'grass'];const P=slCorners(o);slFill(D,P,A[1],'#555',lw(D,.18),o.kind==='compound'?[6,4]:null);
     if(o.kind==='grass')slDots(D,P,'#7fa45a',Math.max(5,1.6*D.px));if(o.kind==='ballast')slDots(D,P,'#9b8f7c',Math.max(3,1*D.px));if(o.kind==='concrete')slDots(D,P,'#b8b8b2',Math.max(4,1.4*D.px));
     if(o.name)slText(D,o.name,o.x,o.y,{a:Math.abs(o.L)<Math.abs(o.W)?o.a+90:o.a,fs:2.2,c:'#333',halo:'#ffffffcc'});return}
@@ -1917,8 +1935,8 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
   if(o.t==='label'){if(o.lx!=null){slLine(D,[o.x,o.y],[o.lx,o.ly],'#111',lw(D,.15));const [px,py]=slP(D,o.lx,o.ly),[qx,qy]=slP(D,o.x,o.y),an=Math.atan2(py-qy,px-qx),h=lw(D,1.6);g.fillStyle='#111';g.beginPath();g.moveTo(px,py);g.lineTo(px-h*Math.cos(an-.35),py-h*Math.sin(an-.35));g.lineTo(px-h*Math.cos(an+.35),py-h*Math.sin(an+.35));g.fill()}
     slText(D,o.name||'Label',o.x,o.y,{fs:o.fs||2.5,b:o.bold,c:o.red?'#c00':'#111',halo:'#ffffffdd'});return}
 }
-const SLORD={area:0,track:1,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,dim:8,label:9};
-function slDrawAll(D,objs){for(const o of [...objs].sort((a,b)=>(SLORD[a.t]??5)-(SLORD[b.t]??5)))try{slDrawObj(D,o)}catch(e){}}
+const SLORD={area:0,track:1,lx:1.5,atp:1.6,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,dim:8,label:9};
+function slDrawAll(D,objs){SLCUR=objs;for(const o of [...objs].sort((a,b)=>(SLORD[a.t]??5)-(SLORD[b.t]??5)))try{slDrawObj(D,o)}catch(e){}}
 function slNorth(g,x,y,r,deg,col){g.save();g.translate(x,y);g.rotate(r2(deg||0));g.fillStyle=col||'#111';g.strokeStyle=col||'#111';g.lineWidth=Math.max(1,r*.06);
   g.beginPath();g.moveTo(0,-r);g.lineTo(r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.fill();g.beginPath();g.moveTo(0,-r);g.lineTo(-r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.stroke();
   g.font='700 '+(r*.62)+'px Helvetica,Arial,sans-serif';g.textAlign='center';g.textBaseline='bottom';g.fillText('N',0,-r*1.04);g.restore()}
@@ -1958,12 +1976,12 @@ function slBarPaint(){const o=slSel&&SL.objs.find(x=>x.id===slSel);const want=o?
 const slPics={};
 function slPic(t){if(slPics[t])return slPics[t];const c=document.createElement('canvas');c.width=360;c.height=128;const g=c.getContext('2d');g.fillStyle='#f4f1ea';g.fillRect(0,0,360,128);
   const o=slDefault(t,0,0);let L=o.L,W=slWid(o)||1000;if(t==='platform'){L=16000;o.L=L;o.W=W=4000;o.ymode='hatch';o.ramps=false;o.name='Platform'}if(t==='track'){L=o.L=14000}if(t==='yline'){o.L=L=8000}if(t==='coper'){o.L=L=6000}if(t==='hatch'||t==='tactile'){o.L=L=8000}
-  if(t==='fence'){o.L=L=12000;W=3000}if(t==='dim'){o.L=L=8000;W=3000;o.name='5000'}if(t==='label'){o.name='Label';o.lx=2500;o.ly=1200;L=8000;W=4000;o.x=-1500;o.y=-400}if(t==='area'){o.name='Grass'}
+  if(t==='fence'){o.L=L=12000;W=3000}if(t==='dim'){o.L=L=8000;W=3000;o.name='5000'}if(t==='label'){o.name='Label';o.lx=2500;o.ly=1200;L=8000;W=4000;o.x=-1500;o.y=-400}if(t==='area'){o.name='Grass'}if(t==='lx'){o.a=0;o.L=L=24000;W=11000;o.name=' '}if(t==='atp'){o.L=L=6000;W=3000;o.kind='grid'}
   const k=Math.min(330/L,110/Math.max(W,800));slDrawObj({g,k,ox:-180/k,oy:-64/k,px:3.2},o);return slPics[t]=c.toDataURL()}
 function slDefault(t,x,y){const T=SLT[t],o={id:0,t,x,y,a:0,L:T.L,W:T.W};
   if(t==='platform')Object.assign(o,{name:'Platform 1',edge:'top',ymode:'line',yo:SLD.yo,coper:SLD.coper,tactile:true,ramps:true});
   if(t==='building')Object.assign(o,{name:'Station building',st:'existing'});if(t==='cabin')Object.assign(o,{name:'Welfare cabin',st:'proposed'});
-  if(t==='track')Object.assign(o,{name:'Up Main',dir:'+'});if(t==='fence')o.style='palisade';if(t==='area')Object.assign(o,{kind:'grass',name:''});if(t==='label')o.name='Label';return o}
+  if(t==='track')Object.assign(o,{name:'Up Main',dir:'+'});if(t==='fence')o.style='palisade';if(t==='area')Object.assign(o,{kind:'grass',name:''});if(t==='label')o.name='Label';if(t==='lx')Object.assign(o,{name:'',bar:'full',deck:9000,bo:2500});if(t==='atp')Object.assign(o,{kind:'mat',name:''});return o}
 function slPalette(){open(`<h2>Add to the layout</h2><p>Tap one to place it in the middle of the screen, then drag it into position. Platforms and buildings line up with nearby track.</p><div class="slpal">${Object.keys(SLT).map(t=>`<button data-t="${t}"><img alt="" src="${slPic(t)}"><b>${esc(SLT[t].n)}</b><span>${esc(SLT[t].d)}</span></button>`).join('')}</div><div class="row"><button id="slp-x">Cancel</button></div>`);
   document.getElementById('slp-x').onclick=()=>{close();slDraw()};
   sheet.querySelectorAll('.slpal button').forEach(b=>b.onclick=()=>{const t=b.dataset.t,W=slc.clientWidth,H=slc.clientHeight,[cx,cy]=[slView.x+W/2/slView.k,slView.y+H/2/slView.k];
@@ -1975,6 +1993,8 @@ function slPalette(){open(`<h2>Add to the layout</h2><p>Tap one to place it in t
       if(tr){const ys=SL.objs.filter(q=>q.t==='track').map(q=>slLoc(tr,q.x,q.y)[1]),e=o.edge==='bottom'?-1:1,yt=e>0?Math.max(...ys):Math.min(...ys),[lx]=slLoc(tr,cx,cy);
         o.L=Math.min(o.L,tr.L*.8);const yc=yt+e*((tr.gauge||SLD.gauge)/2+SLD.edgeOff+o.W/2),p=slW2(tr,Math.max(-tr.L/2+o.L/2,Math.min(tr.L/2-o.L/2,lx)),yc);o.x=p[0];o.y=p[1]}}
     if(t==='label'){o.lx=null;o.ly=null}
+    if(t==='lx'&&tr){const ys=SL.objs.filter(q=>q.t==='track').map(q=>slLoc(tr,q.x,q.y)[1]),y0=Math.min(...ys),y1=Math.max(...ys),[l0]=slLoc(tr,cx,cy);o.a=tr.a+90;o.deck=Math.round(y1-y0+SLD.ballast+1200);o.L=o.deck+2*(o.bo+7000);const p=slW2(tr,Math.max(-tr.L/2+o.W,Math.min(tr.L/2-o.W,l0)),(y0+y1)/2);o.x=p[0];o.y=p[1]}
+    if(t==='atp'&&tr){const [l0,w0]=slLoc(tr,cx,cy),ts=SL.objs.filter(q=>q.t==='track').map(q=>slLoc(tr,q.x,q.y)[1]).sort((a,b)=>Math.abs(a-w0)-Math.abs(b-w0));const p=slW2(tr,l0,ts[0]??w0);o.x=p[0];o.y=p[1]}
     const vis=Math.min(W,H)*.6/slView.k;if(o.L>vis*1.6&&t!=='track'&&t!=='platform'){}
     SL.objs.push(o);slSel=o.id;if(t==='platform'||t==='building'||t==='cabin')slSnapObj(o);close();slSave();slDraw();if(t==='label')slEdit(o)})}
 // ---------- edit sheet ----------
@@ -1991,6 +2011,8 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   if(o.t==='fence')h+=seg('se-fs','Type',[['palisade','Palisade'],['mesh','Mesh'],['post','Post & wire'],['temp','Heras']],o.style||'palisade')+seg('se-st','Status',[['existing','Existing'],['proposed','Proposed']],o.st||'existing');
   if(o.t==='area')h+=seg('se-ak','Surface',Object.entries(SLAREA).map(([k,v])=>[k,v[0].replace('Site compound','Compound')]),o.kind||'grass');
   if(o.t==='stairs')h+=seg('se-sr','Type',[['','Steps'],['1','Ramp']],o.ramp?'1':'');
+  if(o.t==='lx')h+=seg('se-bar','Barriers',[['full','Full (4)'],['half','Half (2)'],['none','None']],o.bar||'full')+`<div class="two">${num('se-dk','Crossing deck length (mm)',o.deck||9000)}${num('se-bo','Barrier back from deck (mm)',o.bo??2500)}</div>`+seg('se-ls','Label side',[['+','Right'],['-','Left']],o.lside||'+')+'<p>Length = whole road shown; width = road width. The deck covers the lines; set its length to span both tracks.</p>';
+  if(o.t==='atp')h+=seg('se-atk','Type',Object.entries(SLATP).map(([k,v])=>[k,v[0].replace('Anti-trespass ','').replace('Timber cattle grid','Timber cattle grid')]),o.kind||'mat');
   if(o.t==='label')h+=seg('se-lf','Size',[['2','Small'],['2.5','Normal'],['3.5','Large']],String(o.fs||2.5))+`<label class="sltg"><input type="checkbox" id="se-red" ${o.red?'checked':''}> Red (proposed / warning)</label><label class="sltg"><input type="checkbox" id="se-ar" ${o.lx!=null?'checked':''}> Arrow (drag the green dot to point it)</label>`;
   h+=`<div class="row"><button id="se-x" class="bad">Delete</button><button class="go" id="se-ok">Save</button></div>`;
   open(h);const $=i=>document.getElementById(i);$('se-n').value=o.name||'';
@@ -1999,7 +2021,7 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   $('se-x').onclick=()=>{slSnap();SL.objs=SL.objs.filter(x=>x!==o);slSel=null;close();slSave();slDraw()};
   $('se-ok').onclick=()=>{slSnap();o.name=$('se-n').value.trim();const L=nv('se-L'),W=nv('se-W'),a=nv('se-a');if(L>0)o.L=L;if(W>0)o.W=W;if(a!=null)o.a=a;
     if(o.t==='track')o.dir=sv('se-dir');if(o.t==='platform'){o.edge=sv('se-edge');o.ymode=sv('se-ym');const yo=nv('se-yo'),cp=nv('se-cp');if(yo>0)o.yo=yo;if(cp>0)o.coper=cp;o.tactile=$('se-tc').checked;o.ramps=$('se-rp').checked}
-    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');
+    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');if(o.t==='lx'){o.bar=sv('se-bar');const dk=nv('se-dk'),bo=nv('se-bo');if(dk>0)o.deck=dk;if(bo!=null&&bo>=0)o.bo=bo;o.lside=sv('se-ls')}if(o.t==='atp')o.kind=sv('se-atk');
     if(o.t==='label'){o.fs=parseFloat(sv('se-lf'))||2.5;o.red=$('se-red').checked;if($('se-ar').checked&&o.lx==null){o.lx=o.x+50/slView.k;o.ly=o.y+50/slView.k}if(!$('se-ar').checked){o.lx=o.ly=null}}
     close();slSel=o.id;slSave();slDraw()}}
 // ---------- drawing info ----------
@@ -2088,10 +2110,12 @@ async function slPDF(){if(!SL.objs.length){open(`<h2>Nothing to draw yet</h2><p>
   const keyRows=[];for(const t of used){if(t==='platform'){keyRows.push(['platform','Platform surface'],['coper','Copers (platform edge)']);const P=SL.objs.filter(o=>o.t==='platform');if(P.some(o=>o.tactile!==false))keyRows.push(['tactile','Tactile paving']);if(P.some(o=>o.ymode==='hatch'))keyRows.push(['hatch','Yellow hatched edge zone']);if(P.some(o=>(o.ymode||'line')!=='none'))keyRows.push(['yline','Yellow line'])}
     else if(t==='building'){const B=SL.objs.filter(o=>o.t==='building'||o.t==='cabin').map(o=>o.st||(o.t==='cabin'?'proposed':'existing'));if(B.includes('existing'))keyRows.push(['b-existing','Existing building']);if(B.includes('proposed'))keyRows.push(['b-proposed','Proposed building / cabin']);if(B.includes('remove'))keyRows.push(['b-remove','Building to be removed'])}
     else if(t==='area'){for(const kd of new Set(SL.objs.filter(o=>o.t==='area').map(o=>o.kind||'grass')))keyRows.push(['a-'+kd,SLAREA[kd][0]])}
+    else if(t==='atp'){for(const kd of new Set(SL.objs.filter(o=>o.t==='atp').map(o=>o.kind||'mat')))keyRows.push(['t-'+kd,SLATP[kd][0]])}
+    else if(t==='lx'){keyRows.push(['lx','Level crossing (deck, barriers, stop lines)'])}
     else keyRows.push([t,SLT[t].n==='Track'?'Track (rails, sleepers, ballast, CL)':SLT[t].n])}
   const seen=new Set();for(const [kk,lab] of keyRows){if(seen.has(kk))continue;seen.add(kk);const c=document.createElement('canvas');c.width=200;c.height=60;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,200,60);
-    let o;if(kk.startsWith('b-')){o=slDefault(kk==='b-proposed'?'cabin':'building',0,0);o.st=kk.slice(2);o.name=' '}else if(kk.startsWith('a-')){o=slDefault('area',0,0);o.kind=kk.slice(2)}else o=slDefault(kk,0,0);
-    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
+    let o;if(kk.startsWith('b-')){o=slDefault(kk==='b-proposed'?'cabin':'building',0,0);o.st=kk.slice(2);o.name=' '}else if(kk.startsWith('a-')){o=slDefault('area',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('t-')){o=slDefault('atp',0,0);o.kind=kk.slice(2)}else o=slDefault(kk,0,0);
+    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk==='lx'){o.L=10000;o.W=2400;o.deck=4000;o.bo=1200;o.name=' '}else if(kk.startsWith('t-')){o.L=10000;o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
     const kq=180/10000;slDrawObj({g,k:kq,ox:-100/kq,oy:-30/kq,px:4},o);if(kk==='fence'){}
     pdf.addImage(c.toDataURL('image/png'),'PNG',x0,y-3,16,4.8);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.text(lab,x0+19,y);y+=6.2}
   // notes

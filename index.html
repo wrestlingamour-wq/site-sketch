@@ -1869,13 +1869,13 @@ function slDots(D,pts,col,gapPx){const g=D.g;g.save();slPath(D,pts,1);g.clip();c
   g.fillStyle=col;const r=Math.max(.6,gapPx*.18);for(let y=mny;y<mxy;y+=gapPx)for(let x=mnx+((Math.round((y-mny)/gapPx)%2)*gapPx/2);x<mxx;x+=gapPx){g.beginPath();g.arc(x,y,r,0,7);g.fill()}g.restore()}
 function slFill(D,pts,fill,stroke,lw,dash){const g=D.g;slPath(D,pts,1);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.setLineDash(dash||[]);g.stroke();g.setLineDash([])}}
 function slLine(D,a,b,col,lw,dash){const g=D.g,[x1,y1]=slP(D,...a),[x2,y2]=slP(D,...b);g.strokeStyle=col;g.lineWidth=lw;g.setLineDash(dash||[]);g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.setLineDash([])}
-function slText(D,t,x,y,opt){opt=opt||{};const g=D.g,[sx,sy]=opt.scr?[x,y]:slP(D,x,y),fs=(opt.fs||2.4)*D.px;g.save();g.translate(sx,sy);let a=opt.a||0;if(a>90.1||a<-89.9)a+=180;g.rotate(r2(a));
+function slText(D,t,x,y,opt){opt=opt||{};if(SLQ&&!opt.scr&&!opt.now&&SLQO){SLQ.push({D,t,x,y,opt,o:SLQO});return}const g=D.g,[sx,sy]=opt.scr?[x,y]:slP(D,x,y),fs=(opt.fs||2.4)*D.px;g.save();g.translate(sx,sy);let a=opt.a||0;if(a>90.1||a<-89.9)a+=180;g.rotate(r2(a));
   g.font=(opt.b?'700 ':'600 ')+fs+'px "Hanken Grotesk",Helvetica,Arial,sans-serif';g.textAlign=opt.al||'center';g.textBaseline='middle';
   const lines=String(t).split('\n');lines.forEach((ln,i)=>{const yy=(i-(lines.length-1)/2)*fs*1.15;if(opt.halo){g.lineWidth=fs*.28;g.strokeStyle=opt.halo;g.lineJoin='round';g.strokeText(ln,0,yy)}g.fillStyle=opt.c||'#111';g.fillText(ln,0,yy)});g.restore()}
 const lw=(D,mm)=>Math.max(.6,mm*D.px);
 function slEdges(o){return o.edge==='both'?[-1,1]:o.edge==='bottom'?[1]:o.edge==='none'?[]:[-1]}
 const SLATP={mat:['Anti-trespass mats','#3b3b3b'],panel:['Anti-trespass panels','#7d8b96'],grid:['Timber cattle grid','#b08a5a']};
-let SLCUR=[];
+let SLCUR=[],SLQ=null,SLQO=null;
 // where the tracks cross this level crossing's road, as [from,to] along the road (local mm), or null
 function slLxSpan(o){if(!o.id||o.auto===false)return null;const a=r2(o.a||0),ux=Math.cos(a),uy=Math.sin(a);let lo=Infinity,hi=-Infinity;
   for(const t of SLCUR){if(t.t!=='track')continue;const b=r2(t.a||0),vx=Math.cos(b),vy=Math.sin(b),cr=ux*vy-uy*vx;if(Math.abs(cr)<.2)continue;
@@ -1945,7 +1945,44 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
     slText(D,o.name||'Label',o.x,o.y,{fs:o.fs||2.5,b:o.bold,c:o.red?'#c00':'#111',halo:'#ffffffdd'});return}
 }
 const SLORD={area:0,track:1,lx:1.5,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,atp:7.5,dim:8,label:9};
-function slDrawAll(D,objs){SLCUR=objs;for(const o of [...objs].sort((a,b)=>(SLORD[a.t]??5)-(SLORD[b.t]??5)))try{slDrawObj(D,o)}catch(e){}}
+function slDrawAll(D,objs){SLCUR=objs;SLQ=[];try{for(const o of [...objs].sort((a,b)=>(SLORD[a.t]??5)-(SLORD[b.t]??5))){SLQO=o;try{slDrawObj(D,o)}catch(e){}}}finally{const q=SLQ;SLQ=null;SLQO=null;try{slPlaceLabels(D,objs,q)}catch(e){for(const l of q)slText(l.D,l.t,l.x,l.y,l.opt)}}}
+// Labels: keep each one with its own item, but move it along / beside the item so it never sits on another item or label.
+const SLLPRI={label:0,building:1,cabin:1,platform:2,lx:2,stairs:3,track:3,hatch:4,area:4,atp:4,fence:5,dim:6};
+const SLLIN={fence:1,track:1,dim:1,yline:1,coper:1,tactile:1};
+function slRectPts(cx,cy,hw,hh,ang){const c=Math.cos(ang),s=Math.sin(ang);return [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([x,y])=>[cx+x*c-y*s,cy+x*s+y*c])}
+function slBB(P){if(P.bb)return P.bb;let x0=1e18,x1=-1e18,y0=1e18,y1=-1e18;for(const [x,y] of P){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return P.bb=[x0,y0,x1,y1]}
+function slPolyHit(A,B){const a=slBB(A),b=slBB(B);if(a[2]<=b[0]||b[2]<=a[0]||a[3]<=b[1]||b[3]<=a[1])return false;for(const P of [A,B])for(let i=0;i<4;i++){const [x1,y1]=P[i],[x2,y2]=P[(i+1)%4],nx=y1-y2,ny=x2-x1;let a0=1e18,a1=-1e18,b0=1e18,b1=-1e18;for(const [x,y] of A){const v=x*nx+y*ny;a0=Math.min(a0,v);a1=Math.max(a1,v)}for(const [x,y] of B){const v=x*nx+y*ny;b0=Math.min(b0,v);b1=Math.max(b1,v)}if(a1<=b0||b1<=a0)return false}return true}
+function slInPoly(P,x,y){let n=0;for(let i=0;i<P.length;i++){const [x1,y1]=P[i],[x2,y2]=P[(i+1)%P.length];if((y1>y)!==(y2>y)&&x<x1+(y-y1)*(x2-x1)/(y2-y1))n++}return n%2===1}
+function slPlaceLabels(D,objs,q){if(!q.length)return;const T0=performance.now();const g=D.g,k=D.k,pad=Math.max(1,.4*D.px);
+  const obs=[];for(const o of objs){if(o.t==='label'||o.t==='area')continue;let w=slWid(o);if(o.t==='lx')w=Math.max(w,o.W||0);const minW=4/k;if(!(w>minW))w=minW;
+    const L=Math.abs(o.L||0)/2,W=w/2;if(!L)continue;obs.push({o,P:[[-L,-W],[L,-W],[L,W],[-L,W]].map(pt=>slP(D,...slW2(o,...pt)))})}
+  const placed=[];
+  q.sort((a,b)=>(SLLPRI[a.o.t]??5)-(SLLPRI[b.o.t]??5));
+  for(const l of q){if(performance.now()-T0>(D.print?400:(typeof slDrag!=="undefined"&&slDrag?25:80))){slText(l.D,l.t,l.x,l.y,Object.assign({},l.opt,{now:1}));continue}const o=l.o,fs=(l.opt.fs||2.4)*D.px;g.save();g.font=(l.opt.b?'700 ':'600 ')+fs+'px "Hanken Grotesk",Helvetica,Arial,sans-serif';
+    const lines=String(l.t).split('\n'),tw=Math.max(...lines.map(x=>g.measureText(x).width));g.restore();
+    let a=l.opt.a||0;if(a>90.1||a<-89.9)a+=180;const ang=a*Math.PI/180,hw=tw/2+pad,hh=lines.length*fs*1.15/2+pad,left=l.opt.al==='left';
+    const boxS=(wx,wy,sc)=>{let [sx,sy]=slP(D,wx,wy);if(left){sx+=Math.cos(ang)*tw*sc/2;sy+=Math.sin(ang)*tw*sc/2}return slRectPts(sx,sy,(tw/2)*sc+pad,(hh-pad)*sc+pad,ang)};
+    const own=new Set([o]);const ctr=[o.x,o.y],big=Math.abs(o.L*slWid(o));
+    // containers: an item standing on another (building on a platform) may keep its name inside itself
+    const cont=SLLIN[o.t]?[]:obs.filter(b=>b.o!==o&&Math.abs(b.o.L*slWid(b.o))>big&&slInPoly(b.P,...slP(D,...ctr)));
+    const cost=P=>{let n=0;for(const b of obs){if(own.has(b.o)||cont.includes(b))continue;if(slPolyHit(P,b.P))n+=b.o.t==='lx'||b.o.t==='platform'||b.o.t==='building'||b.o.t==='cabin'?2:1}for(const Q of placed)if(slPolyHit(P,Q))n+=3;return n};
+    let [lx,ly]=o.t==='label'?[0,0]:slLoc(o,l.x,l.y);const L=Math.abs(o.L||0)/2,W=slWid(o)/2;
+    const cands=[[lx,ly,1,0]];
+    if(o.t!=='label'){const gap=.8*D.px/k,along=[0,.12,-.12,.25,-.25,.38,-.38,.5,-.5].map(f=>lx+f*2*L).filter(v=>Math.abs(v)<=L+1);
+      for(const sc of [1,.8,.65]){const hhW=hh*sc/k;const near=[ly];if(Math.abs(ly)>1)near.push(-ly);for(const sg of [1,-1])near.push(sg*(W+hhW+gap));
+        for(const py of near)for(const px of along)cands.push([px,py,sc,sc===1?0:sc===.8?1:2]);}}
+    let best=null;for(const c of cands){const P=boxS(...slW2(o,c[0],c[1]),c[2]),n=cost(P),d=Math.hypot(c[0]-lx,c[1]-ly)*k/Math.max(1,fs),sc=n*40+c[3]*3+d;if(!best||sc<best.sc)best={sc,c,P}}
+    let lead=null;
+    if(best.sc>=40&&o.t!=='label'){// nowhere free beside the item: put the label in the nearest clear space and draw a leader line back to the item
+      const [ax,ay]=slP(D,...slW2(o,Math.max(-L,Math.min(L,lx)),0)),st=fs*1.4;let fb=null;
+      const lhit=(sx,sy)=>{const dx=sx-ax,dy=sy-ay,len=Math.hypot(dx,dy),P=slRectPts((ax+sx)/2,(ay+sy)/2,len/2,1,Math.atan2(dy,dx));let n=0;for(const b of obs)if(b.o!==o&&slPolyHit(P,b.P))n++;return n};
+      for(let r=1;r<=24&&!(fb&&r>fb.r0+2);r++)for(let i=0;i<16;i++){const t=i*Math.PI/8,sx=ax+Math.cos(t)*r*st,sy=ay+Math.sin(t)*r*st,P=slRectPts(sx,sy,tw*.8/2+pad,(hh-pad)*.8+pad,ang);if(cost(P)===0){const v=r+5*lhit(sx,sy);if(!fb||v<fb.v)fb={sx,sy,P,v,r0:fb?fb.r0:r}}}
+      if(fb){best={c:[0,0,.8],P:fb.P,scr:[fb.sx,fb.sy]};lead=[ax,ay,fb.sx,fb.sy]}}
+    placed.push(best.P);
+    if(lead){const [ax,ay,bx,by]=lead,P=best.P;let qx=bx,qy=by,dm=1e18;for(let i=0;i<4;i++){const [x1,y1]=P[i],[x2,y2]=P[(i+1)%4];for(let f=0;f<=1;f+=.25){const x=x1+(x2-x1)*f,y=y1+(y2-y1)*f,d=Math.hypot(x-ax,y-ay);if(d<dm){dm=d;qx=x;qy=y}}}
+      g.save();g.strokeStyle=l.opt.c||'#111';g.lineWidth=Math.max(.6,.15*D.px);g.beginPath();g.moveTo(qx,qy);g.lineTo(ax,ay);g.stroke();g.fillStyle=g.strokeStyle;g.beginPath();g.arc(ax,ay,Math.max(1.2,.45*D.px),0,7);g.fill();g.restore();
+      slText(D,l.t,best.scr[0],best.scr[1],Object.assign({},l.opt,{now:1,scr:1,al:'center',fs:(l.opt.fs||2.4)*.8}))}
+    else{const [wx,wy]=slW2(o,best.c[0],best.c[1]);slText(D,l.t,wx,wy,Object.assign({},l.opt,{now:1,fs:(l.opt.fs||2.4)*best.c[2]}))}}}
 function slNorth(g,x,y,r,deg,col){g.save();g.translate(x,y);g.rotate(r2(deg||0));g.fillStyle=col||'#111';g.strokeStyle=col||'#111';g.lineWidth=Math.max(1,r*.06);
   g.beginPath();g.moveTo(0,-r);g.lineTo(r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.fill();g.beginPath();g.moveTo(0,-r);g.lineTo(-r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.stroke();
   g.font='700 '+(r*.62)+'px Helvetica,Arial,sans-serif';g.textAlign='center';g.textBaseline='bottom';g.fillText('N',0,-r*1.04);g.restore()}

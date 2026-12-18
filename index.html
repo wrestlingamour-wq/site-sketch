@@ -1817,13 +1817,15 @@ const SLT={
   fence:{n:'Fence',d:'Palisade, mesh or post and wire',L:20000,W:0},
   lx:{n:'Level crossing',d:'Road over the lines, deck and full or half barriers',L:24000,W:7300},
   atp:{n:'Anti-trespass',d:'Anti-trespass mats, panels or timber cattle grid',L:3000,W:2600},
+  trees:{n:'Trees',d:'One tree or a row of trees: set how many',L:5000,W:5000},
+  house:{n:'House / bungalow',d:'House, bungalow or a row of houses',L:9000,W:8000},
   carpark:{n:'Car park',d:'Tarmac with marked bays, accessible bays and aisle',L:24000,W:16000},
   area:{n:'Area',d:'Grass, tarmac, concrete, ballast or compound',L:10000,W:6000},
   stairs:{n:'Steps / ramp',d:'Stair flight or ramp with direction arrow',L:4000,W:2000},
   dim:{n:'Dimension',d:'Measured line between two points',L:5000,W:0},
   label:{n:'Label',d:'Text note with optional arrow',L:0,W:0}
 };
-const SLAREA={grass:['Grass','#cfe3b4'],tarmac:['Tarmac','#9a9a9a'],concrete:['Concrete','#e2e2de'],ballast:['Ballast','#cfc6b8'],compound:['Site compound','#f3e3c3']};
+const SLAREA={grass:['Grass','#cfe3b4'],tarmac:['Tarmac','#9a9a9a'],concrete:['Concrete','#e2e2de'],ballast:['Ballast','#cfc6b8'],residential:['Residential / gardens','#e4ecd3'],compound:['Site compound','#f3e3c3']};
 let SL=null,slSel=null,slH=[],slView={x:0,y:0,k:.02};
 const slEl=document.createElement('div');slEl.id='sl';slEl.hidden=true;
 slEl.innerHTML=`<style>
@@ -1847,6 +1849,74 @@ slEl.innerHTML=`<style>
 document.body.appendChild(slEl);
 const slc=slEl.querySelector('#slc'),slg=slc.getContext('2d'),slbar=slEl.querySelector('#slbar'),slHint=slEl.querySelector('#slh');
 const r2=a=>a*Math.PI/180;
+const SLBG=new Map();function slBgImg(id){if(SLBG.has(id))return SLBG.get(id);const im=new Image();im.onload=()=>slDraw();im.src=SS_BLOB+id;SLBG.set(id,im);return im}
+// ---------- Aerial photo: Claude reads it and draws an editable layout ----------
+function slFromPhoto(){open(`<h2>Draw from an aerial photo</h2><p>Pick a screenshot of the site from above (Google Maps satellite view works well). Claude will find the track, platforms, buildings, car parks, trees and so on, and draw them as normal items you can move and edit. The photo stays underneath as a faded guide (not in the PDF).</p>
+  <div class="one"><label>Aerial photo<input type="file" id="ap-f" accept="image/*"></label></div>
+  <div id="ap-pv" style="margin:8px 0;max-height:220px;overflow:hidden;border-radius:10px;display:none"></div>
+  <div class="one"><label>Photo covers about … metres left to right (optional)<input class="big" id="ap-m" inputmode="decimal" autocomplete="off" placeholder="leave blank and Claude will judge it from the track"></label></div>
+  ${SL.objs.length?'<label style="display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15px"><input type="checkbox" id="ap-c" style="width:22px;height:22px"> Clear what’s on the layout first</label>':''}
+  <p id="ap-st" style="color:var(--mute);font-size:14px"></p>
+  <div class="row"><button id="ap-x">Cancel</button><button class="go" id="ap-go" disabled>Read photo</button></div>`);
+  const $=i=>document.getElementById(i),st=$('ap-st');let blob=null,iw=0,ih=0,busy=false;const ac=new AbortController();
+  $('ap-x').onclick=()=>{ac.abort();close();slDraw()};
+  $('ap-f').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;st.textContent='Loading photo…';try{blob=await shrinkPhoto(f);const bm=await createImageBitmap(blob);iw=bm.width;ih=bm.height;const u=URL.createObjectURL(blob);$('ap-pv').style.display='block';$('ap-pv').innerHTML='';const im=new Image();im.src=u;im.style.cssText='width:100%;display:block';$('ap-pv').appendChild(im);st.textContent='';$('ap-go').disabled=false}catch(err){st.textContent='Couldn’t open that photo.'}};
+  $('ap-go').onclick=async()=>{if(!blob||busy)return;busy=true;$('ap-go').disabled=true;const mIn=parseFloat($('ap-m').value);
+    let SM=null;try{SM=await window.claude?.use?.('sample')}catch(e){}
+    let r=null;
+    if(!SM){if(!(mIn>0)){st.textContent='This copy of Site sketch can’t ask Claude to read photos (open Site sketch from Claude for that). You can still put the photo underneath to trace over: type how many metres it covers left to right, then tap Read photo again.';busy=false;$('ap-go').disabled=false;return}}
+    else{st.textContent='Claude is reading the photo… this can take a minute or two.';
+      const prompt=`This is an aerial (top-down) photo of a UK railway site, usually a station. I need an editable site layout plan drawn from it.
+List the main things you can see as simple oriented rectangles. For every item give:
+- "type": one of track, platform, building, cabin, carpark, area, fence, trees, house, lx, footbridge
+- "x","y": the CENTRE of the item as fractions of the image (x 0=left edge to 1=right edge, y 0=top edge to 1=bottom edge)
+- "length": the item's long dimension and "width": its short dimension, BOTH as fractions of the IMAGE WIDTH
+- "angle": direction of the item's length in degrees, measured clockwise from pointing right (0 = left-to-right, 90 = top-to-bottom). Use -90..90.
+Rules:
+- track: one item per running line (each pair of rails), length along the line, include the full visible length. width is ignored.
+- platform: the platform surface only. A station usually has one platform beside each outer track (or an island between).
+- building: station buildings, shelters, footbridge towers, other buildings on or near the railway. Give "name" if obvious (e.g. "Waiting shelter", "Ticket office", "Signal box").
+- cabin: small cabins, REBs, relay or equipment housings.
+- carpark: car parks with marked bays.
+- area: other surfaces, with "kind" one of grass, tarmac (roads, forecourts), concrete, ballast, residential (housing gardens). Keep it to the main patches.
+- fence: boundary or platform fences as lines (width 0), "style" one of palisade, mesh, post, timber.
+- trees: a single tree or a straight row/group of similar trees, with "count" (number of trees). width = canopy diameter.
+- house: individual houses or a row of terraced/semi houses, with "kind" house or bungalow and "count" (number of houses in the row).
+- lx: a level crossing (road over the tracks), length along the road.
+- footbridge: a footbridge over the tracks.
+Also give "image_width_m": your estimate of how many metres the image covers left to right. Use the track: rails of one line are 1.435 m apart and the centres of two adjacent lines are about 3.4 m apart; a car park bay is 2.4 m wide.
+Do not invent things you can't see. Up to 80 items, biggest and most important first.
+Reply with ONLY JSON: {"image_width_m":number,"items":[{"type":"...","x":0,"y":0,"length":0,"width":0,"angle":0,"name":"","kind":"","style":"","count":1}]}`;
+      try{r=await SM.json(prompt,{images:[blob],modelTier:'complex',signal:ac.signal})}catch(e){if(ac.signal.aborted)return;st.textContent=(e&&e.code==='not_granted'?'Claude wasn’t allowed to look at the photo.':e&&e.code==='rate_limited'?'Claude is busy right now. Try again in a few minutes.':'Claude couldn’t read the photo.')+(mIn>0?' The photo has been put underneath for you to trace over.':' Type the metres across to use it as a tracing guide.');if(!(mIn>0)){busy=false;$('ap-go').disabled=false;return}}}
+    const est=r&&+r.image_width_m,wm=mIn>0?mIn:(est>=20&&est<=5000?est:150),Wmm=wm*1000,Hmm=Wmm*ih/iw;
+    slSnap();if($('ap-c')&&$('ap-c').checked)SL.objs=[];
+    const W=slc.clientWidth,H=slc.clientHeight,cx=slView.x+W/2/slView.k,cy=slView.y+H/2/slView.k,x0=cx-Wmm/2,y0=cy-Hmm/2;
+    let id=null;try{const A=await assetsP();if(A)id=(await A.upload(new File([blob],'aerial.jpg',{type:'image/jpeg'}))).id}catch(e){}
+    if(id)SL.bg={id,x:x0,y:y0,w:Wmm,h:Hmm,op:.5,show:true};
+    const n=slAerialPlace(r&&Array.isArray(r.items)?r.items:[],x0,y0,Wmm,Hmm);
+    slSave();close();slFit();slDraw();
+    slHint.textContent=r?`Claude drew ${n} item${n===1?'':'s'} from the photo. Check them against the photo underneath and adjust as needed.`:'Photo placed underneath. Use + Add to trace over it.';busy=false};}
+function slAerialPlace(items,x0,y0,Wmm,Hmm){const T={track:1,platform:1,building:1,cabin:1,carpark:1,area:1,fence:1,trees:1,house:1,lx:1,footbridge:1};let n=0;const add=[];
+  const f=v=>Number.isFinite(+v)?+v:null,r10=v=>Math.round(v/10)*10;
+  for(const it of items.slice(0,120)){if(!it||!T[it.type])continue;const x=f(it.x),y=f(it.y),len=f(it.length),wid=f(it.width)||0,ang=f(it.angle)||0;if(x==null||y==null||!(len>0))continue;
+    const t=it.type==='footbridge'?'building':it.type,o=slDefault(t,r10(x0+x*Wmm),r10(y0+y*Hmm)),L=r10(len*Wmm),Wd=r10(wid*Wmm);o.id=SL.nid++;o.a=Math.round(ang*10)/10;o.L=Math.max(500,L);
+    if(it.type==='footbridge'){o.name='Footbridge';o.st='existing'}
+    if(t!=='track'&&t!=='fence')o.W=Math.max(t==='trees'?1500:300,Wd||o.W);
+    const nm=typeof it.name==='string'?it.name.slice(0,40):'';
+    if(t==='building'||t==='cabin'){o.st='existing';if(nm)o.name=nm;else if(it.type!=='footbridge')o.name=t==='cabin'?'Cabin':'Building'}
+    if(t==='track'){o.name='';o.dir=''}
+    if(t==='platform')o.name=nm||'Platform';
+    if(t==='area'){o.kind=SLAREA[it.kind]?it.kind:'grass';o.name=''}
+    if(t==='fence'){o.style=['palisade','mesh','post','timber','temp'].includes(it.style)?it.style:'palisade';o.name=''}
+    if(t==='trees'){const c=Math.max(1,Math.min(60,Math.round(f(it.count)||1)));o.n=c;o.L=Math.max(o.W,o.L);o.name=''}
+    if(t==='house'){o.kind=it.kind==='bungalow'?'bungalow':'house';o.n=Math.max(1,Math.min(40,Math.round(f(it.count)||1)));o.name=''}
+    if(t==='carpark'){o.name='Car park';o.ab=0}
+    if(t==='lx'){o.name='';o.bar='full'}
+    add.push(o);n++}
+  SL.objs.push(...add);
+  // platform edge faces the nearest track
+  const trs=add.filter(o=>o.t==='track');for(const p of add.filter(o=>o.t==='platform')){const t=trs.sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];if(!t){p.edge='none';continue}p.edge=slLoc(p,t.x,t.y)[1]<0?'top':'bottom';if(Math.abs(((p.a-t.a)%180+270)%180-90)>20)p.edge='none'}
+  return n}
 function slNew(name){return {kind:'site',name:name||'Site layout '+(allPlans().length+1),unit:'mm',walls:[],notes:[],ops:[],units:[],items:[],nid:1,v2:1,meta:{},
   sl:{nid:1,north:0,dwg:'',rev:'P01',title:'',notes:'',objs:[]}}}
 function slSave(){S.sl=SL;save()}
@@ -1902,6 +1972,20 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
     else if(kd==='panel'){slFill(D,P,col,'#2e3a44',lw(D,.2));if(1000*k>=4)for(let j=-L+1000;j<L-1;j+=1000)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#2e3a44',lw(D,.12));slDots(D,P,'#3c4852',Math.max(3,1*D.px))}
     else{slFill(D,P,col,'#111',lw(D,.2));slDots(D,P,'#9a9a9a',Math.max(2.5,.8*D.px))}
     if(o.name&&o.name.trim()){const [tx,ty]=slW2(o,0,-(W+(1.8*D.px)/k));slText(D,o.name,tx,ty,{a:o.a,fs:1.8,halo:'#ffffffcc'})}return}
+  if(o.t==='trees'){const n=Math.max(1,o.n|0),cd=Math.max(500,Math.abs(o.W)),LL=Math.max(cd,Math.abs(o.L)),rm=o.st==='remove',pr=o.st==='proposed';
+    for(let i=0;i<n;i++){const lx0=n===1?0:-LL/2+cd/2+i*(LL-cd)/(n-1),[cx,cy]=slP(D,...slW2(o,lx0,0)),r=cd/2*k;g.save();
+      g.beginPath();for(let j=0;j<=24;j++){const t=j/24*Math.PI*2,rr=r*(1+.07*Math.sin(j*Math.PI/2*1.5+i));g.lineTo(cx+Math.cos(t)*rr,cy+Math.sin(t)*rr)}g.closePath();
+      g.fillStyle=pr?'rgba(120,190,90,.35)':'rgba(96,150,70,.55)';g.fill();g.strokeStyle=pr?'#d0021b':'#3e6b2a';g.lineWidth=lw(D,.25);g.setLineDash(pr?[lw(D,1.5),lw(D,1)]:[]);g.stroke();g.setLineDash([]);
+      g.fillStyle='#5b3a1e';g.beginPath();g.arc(cx,cy,Math.max(1.2,r*.12),0,7);g.fill();
+      if(rm){g.strokeStyle='#d0021b';g.lineWidth=lw(D,.35);const q=r*.7;g.beginPath();g.moveTo(cx-q,cy-q);g.lineTo(cx+q,cy+q);g.moveTo(cx+q,cy-q);g.lineTo(cx-q,cy+q);g.stroke()}g.restore()}
+    if(o.name&&o.name.trim())slText(D,o.name,...slW2(o,0,-(cd/2+(1.6*D.px)/k)),{a:o.a,fs:1.8,c:'#3e6b2a',halo:'#ffffffcc'});return}
+  if(o.t==='house'){const n=Math.max(1,o.n|0),LL=Math.abs(o.L),WW=Math.abs(o.W),uw=LL/n,bung=o.kind==='bungalow',fill=bung?'#efe2cc':'#dcc3a3';
+    for(let i=0;i<n;i++){const x0=-LL/2+i*uw,x1=x0+uw,P=[[x0,-WW/2],[x1,-WW/2],[x1,WW/2],[x0,WW/2]].map(p=>slW2(o,...p));slFill(D,P,fill,'#333',lw(D,.35));
+      const hp=Math.min(uw,WW)/2,ra=n===1?x0+hp:(i===0?x0+hp:x0),rb=n===1?x1-hp:(i===n-1?x1-hp:x1),rl=lw(D,.12),rc='#6b5a48';
+      if(uw>=WW||n>1){slLine(D,slW2(o,ra,0),slW2(o,rb,0),rc,rl);if(i===0)for(const sg of [-1,1])slLine(D,slW2(o,x0,sg*WW/2),slW2(o,ra,0),rc,rl);if(i===n-1)for(const sg of [-1,1])slLine(D,slW2(o,x1,sg*WW/2),slW2(o,rb,0),rc,rl)}
+      else{const h2=(WW-uw)/2;slLine(D,slW2(o,(x0+x1)/2,-h2),slW2(o,(x0+x1)/2,h2),rc,rl);for(const sg of [-1,1]){slLine(D,slW2(o,x0,sg*WW/2),slW2(o,(x0+x1)/2,sg*h2),rc,rl);slLine(D,slW2(o,x1,sg*WW/2),slW2(o,(x0+x1)/2,sg*h2),rc,rl)}}}
+    const nm=(o.name&&o.name.trim()?o.name:(bung?'Bungalow':'House')+(n>1?'s ('+n+')':'')).toUpperCase();
+    if(o.name!==' ')slText(D,nm,o.x,o.y,{a:o.L>=o.W?o.a:o.a+90,fs:slFitFs(D,nm,2.2,1,Math.max(LL,WW)*.85,Math.min(LL,WW)*.45),b:1,c:'#222',halo:'#ffffffcc',stay:1});return}
   if(o.t==='carpark'){const P=slCorners(o);slFill(D,P,'#a7a7a4','#444',lw(D,.3));
     const bw=Math.max(1800,o.bw||2400),bl=Math.max(3000,o.bl||4800),ais=6000,LL=Math.abs(o.L),WW=Math.abs(o.W),rows=WW>=2*bl+ais?2:1,wh='#ffffff',lt=lw(D,.12);let n=0;
     for(let r=0;r<rows;r++){const y0=r===0?-WW/2:WW/2-bl,y1=y0+bl,back=r===0?y0:y1,front=r===0?y1:y0;let x=-LL/2;const ab=r===0?Math.max(0,o.ab|0):0;let i=0;
@@ -1916,7 +2000,7 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
     const nm=((o.name&&o.name.trim()?o.name:'')+(o.name&&o.name.trim()?'\n':'')+'('+n+' spaces'+(o.ab?', '+Math.min(o.ab|0,n)+' accessible':'')+')').toUpperCase();
     if(o.name!==' ')slText(D,nm,...slW2(o,0,am),{a:o.a,fs:slFitFs(D,nm,2.4,1,LL*.5,Math.max(800,ay1-ay0)*.6),b:1,c:'#111',halo:'#ffffffcc',stay:1});return}
   if(o.t==='area'){const A=SLAREA[o.kind||'grass'];const P=slCorners(o);slFill(D,P,A[1],'#555',lw(D,.18),o.kind==='compound'?[6,4]:null);
-    if(o.kind==='grass')slDots(D,P,'#7fa45a',Math.max(5,1.6*D.px));if(o.kind==='ballast')slDots(D,P,'#9b8f7c',Math.max(3,1*D.px));if(o.kind==='concrete')slDots(D,P,'#b8b8b2',Math.max(4,1.4*D.px));
+    if(o.kind==='residential')slDots(D,P,'#9fb97f',Math.max(6,2.2*D.px));if(o.kind==='grass')slDots(D,P,'#7fa45a',Math.max(5,1.6*D.px));if(o.kind==='ballast')slDots(D,P,'#9b8f7c',Math.max(3,1*D.px));if(o.kind==='concrete')slDots(D,P,'#b8b8b2',Math.max(4,1.4*D.px));
     if(o.name)slText(D,o.name,o.x,o.y,{a:Math.abs(o.L)<Math.abs(o.W)?o.a+90:o.a,fs:2.2,c:'#333',halo:'#ffffffcc'});return}
   if(o.t==='track'){const P=slCorners(o);slFill(D,P,'#d6cec1',null);slDots(D,P,'#b3a893',Math.max(3,.9*D.px));
     if(SLD.pitch*k>=3.2){for(let s=-L+SLD.pitch/2;s<L;s+=SLD.pitch)slFill(D,slBand(D,o,s-SLD.sleeperW/2,s+SLD.sleeperW/2,-SLD.sleeperL/2,SLD.sleeperL/2),'#8a6a4c',null)}
@@ -1961,7 +2045,7 @@ function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
   if(o.t==='label'){if(o.lx!=null){slLine(D,[o.x,o.y],[o.lx,o.ly],'#111',lw(D,.15));const [px,py]=slP(D,o.lx,o.ly),[qx,qy]=slP(D,o.x,o.y),an=Math.atan2(py-qy,px-qx),h=lw(D,1.6);g.fillStyle='#111';g.beginPath();g.moveTo(px,py);g.lineTo(px-h*Math.cos(an-.35),py-h*Math.sin(an-.35));g.lineTo(px-h*Math.cos(an+.35),py-h*Math.sin(an+.35));g.fill()}
     slText(D,o.name||'Label',o.x,o.y,{fs:o.fs||2.5,b:o.bold,c:o.red?'#c00':'#111',halo:'#ffffffdd'});return}
 }
-const SLORD={area:0,carpark:.5,track:1,lx:1.5,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,atp:7.5,dim:8,label:9};
+const SLORD={area:0,carpark:.5,house:6,trees:6.6,track:1,lx:1.5,platform:2,coper:3,tactile:3,hatch:4,yline:4,stairs:5,building:6,cabin:6,fence:7,atp:7.5,dim:8,label:9};
 function slDrawAll(D,objs){SLCUR=objs;SLQ=[];try{for(const o of [...objs].sort((a,b)=>(SLORD[a.t]??5)-(SLORD[b.t]??5))){SLQO=o;try{slDrawObj(D,o)}catch(e){}}}finally{const q=SLQ;SLQ=null;SLQO=null;try{slPlaceLabels(D,objs,q)}catch(e){for(const l of q)slText(l.D,l.t,l.x,l.y,l.opt)}}}
 // Labels: keep each one with its own item, but move it along / beside the item so it never sits on another item or label.
 const SLLPRI={label:0,building:1,cabin:1,platform:2,lx:2,stairs:3,track:3,hatch:4,area:4,atp:4,fence:5,dim:6};
@@ -2007,7 +2091,8 @@ function slDraw(){if(slEl.hidden)return;const W=slc.clientWidth,H=slc.clientHeig
   // grid every 5 m / 1 m
   const k=slView.k,stp=[1000,5000,10000,50000,100000].find(s=>s*k>=26)||100000;g.strokeStyle='#e4dfd3';g.lineWidth=1;g.beginPath();
   for(let x=Math.floor(slView.x/stp)*stp;(x-slView.x)*k<W;x+=stp){const sx=(x-slView.x)*k;g.moveTo(sx,0);g.lineTo(sx,H)}for(let y=Math.floor(slView.y/stp)*stp;(y-slView.y)*k<H;y+=stp){const sy=(y-slView.y)*k;g.moveTo(0,sy);g.lineTo(W,sy)}g.stroke();
-  const D=slD();slDrawAll(D,SL.objs);
+  const D=slD();if(SL.bg&&SL.bg.id&&SL.bg.show!==false){const im=slBgImg(SL.bg.id);if(im.complete&&im.naturalWidth){const [x0,y0]=slP(D,SL.bg.x,SL.bg.y);g.save();g.globalAlpha=SL.bg.op||.5;g.drawImage(im,x0,y0,SL.bg.w*k,SL.bg.h*k);g.restore()}}
+  slDrawAll(D,SL.objs);
   const o=slSel&&SL.objs.find(x=>x.id===slSel);
   if(o){g.strokeStyle='#0a84ff';g.lineWidth=2;g.setLineDash([6,4]);if(o.t==='label'){const [x,y]=slP(D,o.x,o.y);g.strokeRect(x-40,y-14,80,28)}else{slPath(D,o.W>0||o.t==='track'?slCorners(o):[slW2(o,-o.L/2,0),slW2(o,o.L/2,0)],1);g.stroke()}g.setLineDash([]);
     for(const h of slHandles(o)){const [x,y]=slP(D,...h.p);g.fillStyle=h.h==='rot'?'#ff9f0a':h.h==='lead'?'#34c759':'#0a84ff';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(x,y,h.h==='rot'?9:8,0,7);g.fill();g.stroke();
@@ -2032,14 +2117,15 @@ function slBarPaint(){const o=slSel&&SL.objs.find(x=>x.id===slSel);const want=o?
 const slPics={};
 function slPic(t){if(slPics[t])return slPics[t];const c=document.createElement('canvas');c.width=360;c.height=128;const g=c.getContext('2d');g.fillStyle='#f4f1ea';g.fillRect(0,0,360,128);
   const o=slDefault(t,0,0);let L=o.L,W=slWid(o)||1000;if(t==='platform'){L=16000;o.L=L;o.W=W=4000;o.ymode='hatch';o.ramps=false;o.name='Platform'}if(t==='track'){L=o.L=14000}if(t==='yline'){o.L=L=8000}if(t==='coper'){o.L=L=6000}if(t==='hatch'||t==='tactile'){o.L=L=8000}
-  if(t==='fence'){o.L=L=12000;W=3000}if(t==='dim'){o.L=L=8000;W=3000;o.name='5000'}if(t==='label'){o.name='Label';o.lx=2500;o.ly=1200;L=8000;W=4000;o.x=-1500;o.y=-400}if(t==='area'){o.name='Grass'}if(t==='lx'){o.a=0;o.L=L=24000;W=11000;o.name=' '}if(t==='atp'){o.L=L=6000;W=3000;o.kind='grid'}if(t==='carpark'){o.L=L=24000;o.W=W=16000;o.name=' '}
+  if(t==='fence'){o.L=L=12000;W=3000}if(t==='dim'){o.L=L=8000;W=3000;o.name='5000'}if(t==='label'){o.name='Label';o.lx=2500;o.ly=1200;L=8000;W=4000;o.x=-1500;o.y=-400}if(t==='area'){o.name='Grass'}if(t==='lx'){o.a=0;o.L=L=24000;W=11000;o.name=' '}if(t==='atp'){o.L=L=6000;W=3000;o.kind='grid'}if(t==='carpark'){o.L=L=24000;o.W=W=16000;o.name=' '}if(t==='trees'){o.n=3;o.L=L=17000;o.W=W=5000}if(t==='house'){o.n=2;o.L=L=16000;o.W=W=8000;o.name=' '}
   const k=Math.min(330/L,110/Math.max(W,800));slDrawObj({g,k,ox:-180/k,oy:-64/k,px:3.2},o);return slPics[t]=c.toDataURL()}
 function slDefault(t,x,y){const T=SLT[t],o={id:0,t,x,y,a:0,L:T.L,W:T.W};
   if(t==='platform')Object.assign(o,{name:'Platform 1',edge:'top',ymode:'line',yo:SLD.yo,coper:SLD.coper,tactile:true,ramps:true});
   if(t==='building')Object.assign(o,{name:'Station building',st:'existing'});if(t==='cabin')Object.assign(o,{name:'Welfare cabin',st:'proposed'});
-  if(t==='track')Object.assign(o,{name:'Up Main',dir:'+'});if(t==='fence')o.style='palisade';if(t==='area')Object.assign(o,{kind:'grass',name:''});if(t==='label')o.name='Label';if(t==='lx')Object.assign(o,{name:'',bar:'full',deck:9000,bo:2500});if(t==='atp')Object.assign(o,{kind:'mat',name:''});if(t==='carpark')Object.assign(o,{name:'Car park',bw:2400,bl:4800,ab:2});return o}
-function slPalette(){open(`<h2>Add to the layout</h2><p>Tap one to place it in the middle of the screen, then drag it into position. Platforms and buildings line up with nearby track.</p><div class="slpal">${Object.keys(SLT).map(t=>`<button data-t="${t}"><img alt="" src="${slPic(t)}"><b>${esc(SLT[t].n)}</b><span>${esc(SLT[t].d)}</span></button>`).join('')}</div><div class="row"><button id="slp-x">Cancel</button></div>`);
-  document.getElementById('slp-x').onclick=()=>{close();slDraw()};
+  if(t==='track')Object.assign(o,{name:'Up Main',dir:'+'});if(t==='fence')o.style='palisade';if(t==='area')Object.assign(o,{kind:'grass',name:''});if(t==='label')o.name='Label';if(t==='lx')Object.assign(o,{name:'',bar:'full',deck:9000,bo:2500});if(t==='atp')Object.assign(o,{kind:'mat',name:''});if(t==='carpark')Object.assign(o,{name:'Car park',bw:2400,bl:4800,ab:2});if(t==='trees')Object.assign(o,{n:1,sp:6000,st:'existing',name:''});if(t==='house')Object.assign(o,{kind:'house',n:1,name:''});return o}
+function slPalette(){open(`<h2>Add to the layout</h2><div class="row" style="margin:0 0 8px"><button class="go" id="slp-ph">📷 Draw from an aerial photo</button></div>${SL.bg?`<div class="row" style="margin:0 0 8px"><button id="slp-bgs">${SL.bg.show===false?'Show':'Hide'} photo</button><button id="slp-bgf">${(SL.bg.op||.5)>.4?'Fade photo':'Stronger photo'}</button><button id="slp-bgx">Remove photo</button></div>`:''}<p>Tap one to place it in the middle of the screen, then drag it into position. Platforms and buildings line up with nearby track.</p><div class="slpal">${Object.keys(SLT).map(t=>`<button data-t="${t}"><img alt="" src="${slPic(t)}"><b>${esc(SLT[t].n)}</b><span>${esc(SLT[t].d)}</span></button>`).join('')}</div><div class="row"><button id="slp-x">Cancel</button></div>`);
+  document.getElementById('slp-x').onclick=()=>{close();slDraw()};document.getElementById('slp-ph').onclick=slFromPhoto;
+  if(SL.bg){document.getElementById('slp-bgs').onclick=()=>{SL.bg.show=SL.bg.show===false;slSave();close();slDraw()};document.getElementById('slp-bgf').onclick=()=>{SL.bg.op=(SL.bg.op||.5)>.4?.25:.6;slSave();close();slDraw()};document.getElementById('slp-bgx').onclick=()=>{slSnap();delete SL.bg;slSave();close();slDraw()}}
   sheet.querySelectorAll('.slpal button').forEach(b=>b.onclick=()=>{const t=b.dataset.t,W=slc.clientWidth,H=slc.clientHeight,[cx,cy]=[slView.x+W/2/slView.k,slView.y+H/2/slView.k];
     slSnap();const o=slDefault(t,cx,cy);o.id=SL.nid++;
     // follow the nearest track's direction
@@ -2068,6 +2154,8 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   if(o.t==='area')h+=seg('se-ak','Surface',Object.entries(SLAREA).map(([k,v])=>[k,v[0].replace('Site compound','Compound')]),o.kind||'grass');
   if(o.t==='stairs')h+=seg('se-sr','Type',[['','Steps'],['1','Ramp']],o.ramp?'1':'');
   if(o.t==='lx')h+=seg('se-bar','Barriers',[['full','Full (4)'],['half','Half (2)'],['none','None']],o.bar||'full')+seg('se-au','Deck',[['auto','Fit the tracks'],['fixed','Set length']],o.auto===false?'fixed':'auto')+`<div class="two">${num('se-dk','Deck length if set (mm)',o.deck||9000)}${num('se-bo','Barrier back from deck (mm)',o.bo??2500)}</div>`+seg('se-ls','Label side',[['+','Right'],['-','Left']],o.lside||'+')+'<p>Length = whole road shown; width = road width. The deck covers the lines; set its length to span both tracks.</p>';
+  if(o.t==='trees')h+=`<div class="two">${num('se-tn','Number of trees',o.n||1)}${num('se-tc','Canopy across (mm)',o.W)}</div><div class="two">${num('se-ts','Spacing (mm)',o.n>1?Math.round((o.L-o.W)/(o.n-1)):(o.sp||6000))}<div></div></div>`+seg('se-st','Status',[['existing','Existing'],['proposed','Proposed'],['remove','To remove']],o.st||'existing');
+  if(o.t==='house')h+=seg('se-hk','Type',[['house','House'],['bungalow','Bungalow']],o.kind||'house')+`<div class="two">${num('se-hn','Number in the row',o.n||1)}<div></div></div>`;
   if(o.t==='carpark')h+=`<div class="two">${num('se-bw','Bay width (mm)',o.bw||2400)}${num('se-bl','Bay length (mm)',o.bl||4800)}</div><div class="two">${num('se-ab','Accessible bays',o.ab||0)}<div></div></div>`;
   if(o.t==='atp')h+=seg('se-atk','Type',Object.entries(SLATP).map(([k,v])=>[k,v[0].replace('Anti-trespass ','').replace('Timber cattle grid','Timber cattle grid')]),o.kind||'mat');
   if(o.t==='label')h+=seg('se-lf','Size',[['2','Small'],['2.5','Normal'],['3.5','Large']],String(o.fs||2.5))+`<label class="sltg"><input type="checkbox" id="se-red" ${o.red?'checked':''}> Red (proposed / warning)</label><label class="sltg"><input type="checkbox" id="se-ar" ${o.lx!=null?'checked':''}> Arrow (drag the green dot to point it)</label>`;
@@ -2078,7 +2166,9 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   $('se-x').onclick=()=>{slSnap();SL.objs=SL.objs.filter(x=>x!==o);slSel=null;close();slSave();slDraw()};
   $('se-ok').onclick=()=>{slSnap();o.name=$('se-n').value.trim();const L=nv('se-L'),W=nv('se-W'),a=nv('se-a');if(L>0)o.L=L;if(W>0)o.W=W;if(a!=null)o.a=a;
     if(o.t==='track')o.dir=sv('se-dir');if(o.t==='platform'){o.edge=sv('se-edge');o.ymode=sv('se-ym');const yo=nv('se-yo'),cp=nv('se-cp');if(yo>0)o.yo=yo;if(cp>0)o.coper=cp;o.tactile=$('se-tc').checked;o.ramps=$('se-rp').checked}
-    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');if(o.t==='lx'){o.bar=sv('se-bar');o.auto=sv('se-au')!=='fixed';const dk=nv('se-dk'),bo=nv('se-bo');if(dk>0)o.deck=dk;if(bo!=null&&bo>=0)o.bo=bo;o.lside=sv('se-ls')}if(o.t==='atp')o.kind=sv('se-atk');if(o.t==='carpark'){const bw=nv('se-bw'),bl=nv('se-bl'),ab=nv('se-ab');if(bw>=1800)o.bw=bw;if(bl>=3000)o.bl=bl;if(ab!=null&&ab>=0)o.ab=Math.round(ab)}
+    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');if(o.t==='lx'){o.bar=sv('se-bar');o.auto=sv('se-au')!=='fixed';const dk=nv('se-dk'),bo=nv('se-bo');if(dk>0)o.deck=dk;if(bo!=null&&bo>=0)o.bo=bo;o.lside=sv('se-ls')}if(o.t==='atp')o.kind=sv('se-atk');if(o.t==='trees'){const n=Math.max(1,Math.round(nv('se-tn')||1)),cd=nv('se-tc'),sp=nv('se-ts');o.st=sv('se-st');if(cd>=500)o.W=cd;if(sp>0)o.sp=sp;o.n=n;o.L=n>1?(n-1)*(o.sp||6000)+o.W:o.W}
+    if(o.t==='house'){const n=Math.max(1,Math.round(nv('se-hn')||1)),old=Math.max(1,o.n|0);o.kind=sv('se-hk');if(n!==old)o.L=Math.round(o.L/old*n);o.n=n}
+    if(o.t==='carpark'){const bw=nv('se-bw'),bl=nv('se-bl'),ab=nv('se-ab');if(bw>=1800)o.bw=bw;if(bl>=3000)o.bl=bl;if(ab!=null&&ab>=0)o.ab=Math.round(ab)}
     if(o.t==='label'){o.fs=parseFloat(sv('se-lf'))||2.5;o.red=$('se-red').checked;if($('se-ar').checked&&o.lx==null){o.lx=o.x+50/slView.k;o.ly=o.y+50/slView.k}if(!$('se-ar').checked){o.lx=o.ly=null}}
     close();slSel=o.id;slSave();slDraw()}}
 // ---------- drawing info ----------
@@ -2169,11 +2259,12 @@ async function slPDF(){if(!SL.objs.length){open(`<h2>Nothing to draw yet</h2><p>
     else if(t==='area'){for(const kd of new Set(SL.objs.filter(o=>o.t==='area').map(o=>o.kind||'grass')))keyRows.push(['a-'+kd,SLAREA[kd][0]])}
     else if(t==='atp'){for(const kd of new Set(SL.objs.filter(o=>o.t==='atp').map(o=>o.kind||'mat')))keyRows.push(['t-'+kd,SLATP[kd][0]])}
     else if(t==='fence'){const FN={palisade:'Palisade fence',mesh:'Mesh fence',post:'Post & wire fence',timber:'Timber fence',temp:'Temporary fence (Heras)'};for(const kd of new Set(SL.objs.filter(o=>o.t==='fence').map(o=>o.style||'palisade')))keyRows.push(['f-'+kd,FN[kd]||'Fence'])}
+    else if(t==='house'){for(const kd of new Set(SL.objs.filter(o=>o.t==='house').map(o=>o.kind||'house')))keyRows.push(['h-'+kd,kd==='bungalow'?'Bungalow':'House'])}
     else if(t==='lx'){keyRows.push(['lx','Level crossing (deck, barriers, stop lines)'])}
     else keyRows.push([t,SLT[t].n==='Track'?'Track (rails, sleepers, ballast, CL)':SLT[t].n])}
   const seen=new Set();for(const [kk,lab] of keyRows){if(seen.has(kk))continue;seen.add(kk);const c=document.createElement('canvas');c.width=200;c.height=60;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,200,60);
-    let o;if(kk.startsWith('b-')){o=slDefault(kk==='b-proposed'?'cabin':'building',0,0);o.st=kk.slice(2);o.name=' '}else if(kk.startsWith('a-')){o=slDefault('area',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('t-')){o=slDefault('atp',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('f-')){o=slDefault('fence',0,0);o.style=kk.slice(2);o.name=' '}else o=slDefault(kk,0,0);
-    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'||kk.startsWith('f-')){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk==='lx'){o.L=10000;o.W=2400;o.deck=4000;o.bo=1200;o.name=' '}else if(kk==='carpark'){o.L=10000;o.W=5000;o.name=' ';o.ab=1}else if(kk.startsWith('t-')){o.L=10000;o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
+    let o;if(kk.startsWith('b-')){o=slDefault(kk==='b-proposed'?'cabin':'building',0,0);o.st=kk.slice(2);o.name=' '}else if(kk.startsWith('a-')){o=slDefault('area',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('t-')){o=slDefault('atp',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('h-')){o=slDefault('house',0,0);o.kind=kk.slice(2)}else if(kk.startsWith('f-')){o=slDefault('fence',0,0);o.style=kk.slice(2);o.name=' '}else o=slDefault(kk,0,0);
+    o.L=10000;if(kk==='platform'){o.W=2400;o.edge='none';o.ramps=false;o.name=' '}else if(kk==='track'){o.L=10000;o.name=''}else if(kk==='fence'||kk.startsWith('f-')){o.name=' '}else if(kk==='yline'){o.W=450}else if(kk==='coper'){o.W=1400;o.L=10000}else if(kk==='tactile'){o.W=2000}else if(kk==='lx'){o.L=10000;o.W=2400;o.deck=4000;o.bo=1200;o.name=' '}else if(kk==='carpark'){o.L=10000;o.W=5000;o.name=' ';o.ab=1}else if(kk==='trees'){o.n=3;o.L=10000;o.W=2400}else if(kk.startsWith('h-')){o.L=8000;o.W=2400;o.n=2;o.name=' '}else if(kk.startsWith('t-')){o.L=10000;o.W=2000}else if(kk!=='yline')o.W=Math.min(o.W||2000,2400);
     const kq=180/10000;slDrawObj({g,k:kq,ox:-100/kq,oy:-30/kq,px:4},o);if(kk==='fence'){}
     pdf.addImage(c.toDataURL('image/png'),'PNG',x0,y-3,16,4.8);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.text(lab,x0+19,y);y+=6.2}
   // notes

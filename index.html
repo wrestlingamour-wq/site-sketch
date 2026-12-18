@@ -1876,16 +1876,23 @@ const lw=(D,mm)=>Math.max(.6,mm*D.px);
 function slEdges(o){return o.edge==='both'?[-1,1]:o.edge==='bottom'?[1]:o.edge==='none'?[]:[-1]}
 const SLATP={mat:['Anti-trespass mats','#3b3b3b'],panel:['Anti-trespass panels','#7d8b96'],grid:['Timber cattle grid','#b08a5a']};
 let SLCUR=[];
+// where the tracks cross this level crossing's road, as [from,to] along the road (local mm), or null
+function slLxSpan(o){if(!o.id||o.auto===false)return null;const a=r2(o.a||0),ux=Math.cos(a),uy=Math.sin(a);let lo=Infinity,hi=-Infinity;
+  for(const t of SLCUR){if(t.t!=='track')continue;const b=r2(t.a||0),vx=Math.cos(b),vy=Math.sin(b),cr=ux*vy-uy*vx;if(Math.abs(cr)<.2)continue;
+    const dx=t.x-o.x,dy=t.y-o.y,sA=(dx*vy-dy*vx)/cr,rB=(dx*uy-dy*ux)/cr;if(Math.abs(rB)>t.L/2+500||Math.abs(sA)>o.L/2+20000)continue;
+    const hw=(slWid(t)||SLD.ballast)/2/Math.abs(cr);lo=Math.min(lo,sA-hw);hi=Math.max(hi,sA+hw)}
+  return lo<hi?[lo-600,hi+600]:null}
 function slDrawObj(D,o){const L=o.L/2,W=slWid(o)/2,k=D.k,g=D.g;
-  if(o.t==='lx'){const P=slCorners(o),dk=Math.min(o.L,o.deck||9000)/2,bo=o.bo??2500,bar=o.bar||'full';
-    slFill(D,P,'#a7a7a7','#555',lw(D,.2));const DK=slBand(D,o,-dk,dk,-W,W);slFill(D,DK,'#6e6e6e','#333',lw(D,.25));
-    if(1200*k>=4)for(let j=-dk+1200;j<dk-1;j+=1200)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#555',lw(D,.08));
+  if(o.t==='lx'){let sp=slLxSpan(o);const bo=o.bo??2500,bar=o.bar||'full';if(!sp){const h=Math.min(o.L,o.deck||9000)/2;sp=[-h,h]}else o.deck=Math.round(sp[1]-sp[0]);
+    {const need=Math.max(Math.abs(sp[0]),Math.abs(sp[1]))+bo+4000;if(need*2>o.L+1&&o.id)o.L=Math.round(need*2)}const L=o.L/2,[d0,d1]=sp,dk=(d1-d0)/2;
+    const P=slCorners(o);slFill(D,P,'#a7a7a7','#555',lw(D,.2));const DK=slBand(D,o,d0,d1,-W,W);slFill(D,DK,'#6e6e6e','#333',lw(D,.25));
+    if(1200*k>=4)for(let j=d0+1200;j<d1-1;j+=1200)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#555',lw(D,.08));
     g.save();slPath(D,DK,1);g.clip();for(const t of SLCUR.filter(q=>q.t==='track')){const tl=t.L/2,g2=(t.gauge||SLD.gauge)/2;for(const sd of [-1,1])slLine(D,slW2(t,-tl,sd*g2),slW2(t,tl,sd*g2),'#111',Math.max(1.4,70*k,lw(D,.45)))}g.restore();
-    for(const s2 of [-1,1]){slLine(D,slW2(o,s2*dk,0),slW2(o,s2*L,0),'#fff',lw(D,.15),[lw(D,2),lw(D,1.5)]);const xs=s2*Math.min(L-200,dk+bo+1200);slLine(D,slW2(o,xs,-W),slW2(o,xs,W),'#fff',lw(D,.35));
-      const xb=s2*Math.min(L-100,dk+bo),sides=bar==='full'?[-1,1]:bar==='half'?[s2]:[];
+    for(const s2 of [-1,1]){const de=s2<0?d0:d1;slLine(D,slW2(o,de,0),slW2(o,s2*L,0),'#fff',lw(D,.15),[lw(D,2),lw(D,1.5)]);const xs=s2<0?Math.max(-L+200,de-bo-1200):Math.min(L-200,de+bo+1200);slLine(D,slW2(o,xs,-W),slW2(o,xs,W),'#fff',lw(D,.35));
+      const xb=s2<0?Math.max(-L+100,de-bo):Math.min(L-100,de+bo),sides=bar==='full'?[-1,1]:bar==='half'?[s2]:[];
       for(const sy of sides){const root=slW2(o,xb,sy*(W+450)),tip=slW2(o,xb,bar==='full'?sy*W*.04:-sy*W*.0);slLine(D,root,tip,'#fff',lw(D,.55));slLine(D,root,tip,'#d0021b',lw(D,.55),[lw(D,.9),lw(D,.9)]);
         const [px,py]=slP(D,...root),r=Math.max(2,350*k);g.fillStyle='#222';g.fillRect(px-r,py-r,2*r,2*r);g.fillStyle='#ff2a2a';g.beginPath();g.arc(px,py,r*.55,0,7);g.fill()}}
-    {const tl=((o.name&&o.name.trim()?o.name+'\n':'')+'LEVEL CROSSING'+(bar==='full'?'\n(full barriers)':bar==='half'?'\n(half barriers)':'')),mx=Math.max(...tl.split('\n').map(x=>x.length)),half=mx*1.9*D.px*.3/k;const [tx,ty]=slW2(o,-(dk+Math.min(L-dk,bo+4000)),(W+half+500)*(o.lside==='-'?-1:1));slText(D,tl,tx,ty,{a:o.a+90,fs:1.9,b:1,halo:'#ffffffcc'})}return}
+    {const tl=((o.name&&o.name.trim()?o.name+'\n':'')+'LEVEL CROSSING'+(bar==='full'?'\n(full barriers)':bar==='half'?'\n(half barriers)':'')),mx=Math.max(...tl.split('\n').map(x=>x.length)),half=mx*1.9*D.px*.3/k;const [tx,ty]=slW2(o,Math.max(-L+1000,d0-bo-4000),(W+half+500)*(o.lside==='-'?-1:1));slText(D,tl,tx,ty,{a:o.a+90,fs:1.9,b:1,halo:'#ffffffcc'})}return}
   if(o.t==='atp'){const P=slCorners(o),kd=o.kind||'mat',col=SLATP[kd][1];
     if(kd==='grid'){slFill(D,P,col,'#5a3e22',lw(D,.2));if(180*k>=2.5)for(let j=-L+90;j<L;j+=180)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#6b4a2a',lw(D,.08));else slHatch(D,P,'#6b4a2a',Math.max(3,1*D.px),lw(D,.08))}
     else if(kd==='panel'){slFill(D,P,col,'#2e3a44',lw(D,.2));if(1000*k>=4)for(let j=-L+1000;j<L-1;j+=1000)slLine(D,slW2(o,j,-W),slW2(o,j,W),'#2e3a44',lw(D,.12));slDots(D,P,'#3c4852',Math.max(3,1*D.px))}
@@ -2011,7 +2018,7 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   if(o.t==='fence')h+=seg('se-fs','Type',[['palisade','Palisade'],['mesh','Mesh'],['post','Post & wire'],['temp','Heras']],o.style||'palisade')+seg('se-st','Status',[['existing','Existing'],['proposed','Proposed']],o.st||'existing');
   if(o.t==='area')h+=seg('se-ak','Surface',Object.entries(SLAREA).map(([k,v])=>[k,v[0].replace('Site compound','Compound')]),o.kind||'grass');
   if(o.t==='stairs')h+=seg('se-sr','Type',[['','Steps'],['1','Ramp']],o.ramp?'1':'');
-  if(o.t==='lx')h+=seg('se-bar','Barriers',[['full','Full (4)'],['half','Half (2)'],['none','None']],o.bar||'full')+`<div class="two">${num('se-dk','Crossing deck length (mm)',o.deck||9000)}${num('se-bo','Barrier back from deck (mm)',o.bo??2500)}</div>`+seg('se-ls','Label side',[['+','Right'],['-','Left']],o.lside||'+')+'<p>Length = whole road shown; width = road width. The deck covers the lines; set its length to span both tracks.</p>';
+  if(o.t==='lx')h+=seg('se-bar','Barriers',[['full','Full (4)'],['half','Half (2)'],['none','None']],o.bar||'full')+seg('se-au','Deck',[['auto','Fit the tracks'],['fixed','Set length']],o.auto===false?'fixed':'auto')+`<div class="two">${num('se-dk','Deck length if set (mm)',o.deck||9000)}${num('se-bo','Barrier back from deck (mm)',o.bo??2500)}</div>`+seg('se-ls','Label side',[['+','Right'],['-','Left']],o.lside||'+')+'<p>Length = whole road shown; width = road width. The deck covers the lines; set its length to span both tracks.</p>';
   if(o.t==='atp')h+=seg('se-atk','Type',Object.entries(SLATP).map(([k,v])=>[k,v[0].replace('Anti-trespass ','').replace('Timber cattle grid','Timber cattle grid')]),o.kind||'mat');
   if(o.t==='label')h+=seg('se-lf','Size',[['2','Small'],['2.5','Normal'],['3.5','Large']],String(o.fs||2.5))+`<label class="sltg"><input type="checkbox" id="se-red" ${o.red?'checked':''}> Red (proposed / warning)</label><label class="sltg"><input type="checkbox" id="se-ar" ${o.lx!=null?'checked':''}> Arrow (drag the green dot to point it)</label>`;
   h+=`<div class="row"><button id="se-x" class="bad">Delete</button><button class="go" id="se-ok">Save</button></div>`;
@@ -2021,7 +2028,7 @@ function slEdit(o){const T=SLT[o.t],seg=(id,lab,opts,v)=>`<h3>${lab}</h3><div cl
   $('se-x').onclick=()=>{slSnap();SL.objs=SL.objs.filter(x=>x!==o);slSel=null;close();slSave();slDraw()};
   $('se-ok').onclick=()=>{slSnap();o.name=$('se-n').value.trim();const L=nv('se-L'),W=nv('se-W'),a=nv('se-a');if(L>0)o.L=L;if(W>0)o.W=W;if(a!=null)o.a=a;
     if(o.t==='track')o.dir=sv('se-dir');if(o.t==='platform'){o.edge=sv('se-edge');o.ymode=sv('se-ym');const yo=nv('se-yo'),cp=nv('se-cp');if(yo>0)o.yo=yo;if(cp>0)o.coper=cp;o.tactile=$('se-tc').checked;o.ramps=$('se-rp').checked}
-    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');if(o.t==='lx'){o.bar=sv('se-bar');const dk=nv('se-dk'),bo=nv('se-bo');if(dk>0)o.deck=dk;if(bo!=null&&bo>=0)o.bo=bo;o.lside=sv('se-ls')}if(o.t==='atp')o.kind=sv('se-atk');
+    if(o.t==='building'||o.t==='cabin'||o.t==='fence')o.st=sv('se-st');if(o.t==='fence')o.style=sv('se-fs');if(o.t==='area')o.kind=sv('se-ak');if(o.t==='stairs')o.ramp=!!sv('se-sr');if(o.t==='lx'){o.bar=sv('se-bar');o.auto=sv('se-au')!=='fixed';const dk=nv('se-dk'),bo=nv('se-bo');if(dk>0)o.deck=dk;if(bo!=null&&bo>=0)o.bo=bo;o.lside=sv('se-ls')}if(o.t==='atp')o.kind=sv('se-atk');
     if(o.t==='label'){o.fs=parseFloat(sv('se-lf'))||2.5;o.red=$('se-red').checked;if($('se-ar').checked&&o.lx==null){o.lx=o.x+50/slView.k;o.ly=o.y+50/slView.k}if(!$('se-ar').checked){o.lx=o.ly=null}}
     close();slSel=o.id;slSave();slDraw()}}
 // ---------- drawing info ----------

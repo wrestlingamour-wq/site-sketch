@@ -2059,7 +2059,7 @@ function slPlaceLabels(D,objs,q){if(!q.length)return;const T0=performance.now();
     const L=Math.abs(o.L||0)/2,W=w/2;if(!L)continue;obs.push({o,P:[[-L,-W],[L,-W],[L,W],[-L,W]].map(pt=>slP(D,...slW2(o,...pt)))})}
   const placed=[];
   q.sort((a,b)=>(SLLPRI[a.o.t]??5)-(SLLPRI[b.o.t]??5));
-  for(const l of q){if(performance.now()-T0>(D.print?400:(typeof slDrag!=="undefined"&&slDrag?25:80))){slText(l.D,l.t,l.x,l.y,Object.assign({},l.opt,{now:1}));continue}const o=l.o,fs=(l.opt.fs||2.4)*D.px;g.save();g.font=(l.opt.b?'700 ':'600 ')+fs+'px "Hanken Grotesk",Helvetica,Arial,sans-serif';
+  for(const l of q){if(performance.now()-T0>(D.print?3000:(typeof slDrag!=="undefined"&&slDrag?25:80))){slText(l.D,l.t,l.x,l.y,Object.assign({},l.opt,{now:1}));continue}const o=l.o,fs=(l.opt.fs||2.4)*D.px;g.save();g.font=(l.opt.b?'700 ':'600 ')+fs+'px "Hanken Grotesk",Helvetica,Arial,sans-serif';
     const lines=String(l.t).split('\n'),tw=Math.max(...lines.map(x=>g.measureText(x).width));g.restore();
     let a=l.opt.a||0;if(a>90.1||a<-89.9)a+=180;const ang=a*Math.PI/180,hw=tw/2+pad,hh=lines.length*fs*1.15/2+pad,left=l.opt.al==='left';
     const boxS=(wx,wy,sc)=>{let [sx,sy]=slP(D,wx,wy);if(left){sx+=Math.cos(ang)*tw*sc/2;sy+=Math.sin(ang)*tw*sc/2}return slRectPts(sx,sy,(tw/2)*sc+pad,(hh-pad)*sc+pad,ang)};
@@ -2075,7 +2075,8 @@ function slPlaceLabels(D,objs,q){if(!q.length)return;const T0=performance.now();
     let best=null;for(const c of cands){const P=boxS(...slW2(o,c[0],c[1]),c[2]),n=cost(P),d=Math.hypot(c[0]-lx,c[1]-ly)*k/Math.max(1,fs),sc=n*40+c[3]*3+d;if(!best||sc<best.sc)best={sc,c,P}}
     if(best.sc>=40){// no clear spot: keep it right beside its own item, small, where it covers least
       let fb=null;for(const c of cands){if(c[1]!==ly||c[2]>.5)continue;const P=boxS(...slW2(o,c[0],c[1]),c[2]),n=cost(P),v=n*100+Math.abs(c[0]-lx)*k/Math.max(1,fs)+(c[2]<.5?5:0);if(!fb||v<fb.v)fb={v,c,P}}if(fb)best=fb}
-        placed.push(best.P);
+        if(D.stat&&(cost(best.P)>0||best.c[2]<.65))D.stat.bad++;
+    placed.push(best.P);
     {const [wx,wy]=slW2(o,best.c[0],best.c[1]);slText(D,l.t,wx,wy,Object.assign({},l.opt,{now:1,fs:(l.opt.fs||2.4)*best.c[2]}))}}}
 function slNorth(g,x,y,r,deg,col){g.save();g.translate(x,y);g.rotate(r2(deg||0));g.fillStyle=col||'#111';g.strokeStyle=col||'#111';g.lineWidth=Math.max(1,r*.06);
   g.beginPath();g.moveTo(0,-r);g.lineTo(r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.fill();g.beginPath();g.moveTo(0,-r);g.lineTo(-r*.42,r*.6);g.lineTo(0,r*.3);g.closePath();g.stroke();
@@ -2237,18 +2238,21 @@ slEl.querySelector('#sl-more').onclick=()=>{open(`<h2>Site layout</h2><div class
 new ResizeObserver(()=>{if(!slEl.hidden)slSize()}).observe(slEl.querySelector('#slst'));
 function slOpen(){SL=S.sl=S.sl||slNew().sl;SL.objs=SL.objs||[];slSel=null;slH=[];slEl.querySelector('#sl-undo').disabled=true;slName.value=S.name||'';slbar.dataset.m='';slEl.hidden=false;homeEl.hidden=true;requestAnimationFrame(()=>{slSize();slFit()})}
 // ---------- PDF ----------
-function slRender(pxPerMm,dw,dh,sc,b){const c=document.createElement('canvas');c.width=Math.round(dw*pxPerMm);c.height=Math.round(dh*pxPerMm);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-  const k=pxPerMm/sc,cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;slDrawAll({g,k,ox:cx-c.width/2/k,oy:cy-c.height/2/k,px:pxPerMm,print:1},SL.objs);return c}
+function slRender(pxPerMm,dw,dh,sc,b,stat){const c=document.createElement('canvas');c.width=Math.round(dw*pxPerMm);c.height=Math.round(dh*pxPerMm);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  const k=pxPerMm/sc,cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;slDrawAll({g,k,ox:cx-c.width/2/k,oy:cy-c.height/2/k,px:pxPerMm,print:1,stat},SL.objs);return c}
 async function slPDF(){if(!SL.objs.length){open(`<h2>Nothing to draw yet</h2><p>Add some track, a platform or a building first.</p><div class="row"><button id="cl">OK</button></div>`);document.getElementById('cl').onclick=close;return}
   open(`<h2>Preparing drawing…</h2><p id="pst">Building the PDF.</p>`);let J;try{J=await loadJsPDF()}catch(e){document.getElementById('pst').textContent='Could not load the PDF maker. Check your connection and try again.';return}
-  const pdf=new J({orientation:'landscape',unit:'mm',format:'a3'}),PW=420,PH=297,M=10,CW=100,PX=PW-M-CW,DW=PX-M-4,DH=PH-2*M-22;
-  const b=slBounds(SL.objs),STD=[50,100,200,250,500,1000,1250,2500,5000],need=Math.max((b[2]-b[0])/(DW-16),(b[3]-b[1])/(DH-12)),sc=STD.find(s=>s>=need)||Math.ceil(need/1000)*1000;
-  const pxm=8,cnv=slRender(pxm,DW,DH,sc,b);
+  // pick the smallest sheet (A3 up to A0) where the drawing fits at a true scale with no labels on top of each other
+  const b=slBounds(SL.objs),STD=[50,100,200,250,500,1000,1250,2500,5000],M=10,CW=100,SHEETS=[['A3',420,297],['A2',594,420],['A1',841,594],['A0',1189,841]];
+  const lay=([nm,pw,ph])=>{const PX=pw-M-CW,DW=PX-M-4,DH=ph-2*M-22,need=Math.max((b[2]-b[0])/(DW-16),(b[3]-b[1])/(DH-12)),sc=STD.find(s=>s>=need)||Math.ceil(need/1000)*1000;return {nm,PW:pw,PH:ph,PX,DW,DH,sc}};
+  let pick=null;for(const sh of SHEETS){const L=lay(sh),stat={bad:0};slRender(1.5,L.DW,L.DH,L.sc,b,stat);L.bad=stat.bad;if(!pick||L.bad<pick.bad)pick=L;if(L.bad===0)break}
+  const {nm:SZ,PW,PH,PX,DW,DH,sc}=pick,pdf=new J({orientation:'landscape',unit:'mm',format:SZ.toLowerCase()});
+  const pxm=Math.min(8,Math.sqrt(16e6/(DW*DH))),cnv=slRender(pxm,DW,DH,sc,b);
   pdf.setLineWidth(.6);pdf.rect(M,M,PW-2*M,PH-2*M);pdf.setLineWidth(.4);pdf.line(PX,M,PX,PH-M);
   pdf.addImage(cnv.toDataURL('image/jpeg',.92),'JPEG',M+2,M+2,DW,DH);
   // view title, scale bar, north
   const yT=PH-M-12;pdf.setFont('helvetica','bold');pdf.setFontSize(13);pdf.text('SITE LAYOUT PLAN',M+6,yT);pdf.setLineWidth(.4);pdf.line(M+6,yT+1.2,M+6+pdf.getTextWidth('SITE LAYOUT PLAN'),yT+1.2);
-  pdf.setFont('helvetica','normal');pdf.setFontSize(9);pdf.text('Scale 1:'+sc+' @ A3',M+6,yT+6);
+  pdf.setFont('helvetica','normal');pdf.setFontSize(9);pdf.text('Scale 1:'+sc+' @ '+SZ,M+6,yT+6);
   {const stepm=[1,2,5,10,20,50,100,200].find(v=>v*1000/sc>=12)||200,seg=stepm*1000/sc,x0=M+70,y0=yT+1;for(let i=0;i<5;i++){pdf.setFillColor(i%2?255:0);pdf.rect(x0+i*seg,y0,seg,1.6,'FD');pdf.setFontSize(7);pdf.text(String(i*stepm),x0+i*seg,y0-1.2,{align:'center'})}pdf.text(5*stepm+' m',x0+5*seg,y0-1.2,{align:'center'})}
   {const nc=document.createElement('canvas');nc.width=nc.height=240;slNorth(nc.getContext('2d'),120,140,80,SL.north,'#000');pdf.addImage(nc.toDataURL('image/png'),'PNG',PX-26,M+4,20,20)}
   // key
@@ -2276,7 +2280,7 @@ async function slPDF(){if(!SL.objs.length){open(`<h2>Nothing to draw yet</h2><p>
   const m=S.meta||{},TB=PH-M-96;pdf.setLineWidth(.4);pdf.line(PX,TB,PW-M,TB);let ty=TB+4;
   if(LOGO||SET.company){const lh=16;let lx=x0;if(LOGO){const r=Math.min((CW-8)*.6/LOGO.w,lh/LOGO.h),w2=LOGO.w*r,h2=LOGO.h*r;pdf.addImage(LOGO.d,(SET.logoType||'').includes('png')?'PNG':'JPEG',x0,TB+3+(lh-h2)/2,w2,h2);lx=x0+w2+3}
     if(SET.company){pdf.setFont('helvetica','bold');pdf.setFontSize(9);pdf.text(pdf.splitTextToSize(SET.company,PW-M-2-lx).slice(0,2),lx,TB+3+lh/2,{baseline:'middle'})}ty=TB+3+lh+4;pdf.setDrawColor(180);pdf.line(PX,ty-3,PW-M,ty-3);pdf.setDrawColor(0)}
-  const tb=[['TITLE',(SL.title||S.name||'Site layout')],['SITE',m.site||''],['ELR / MILEAGE',[SL.elr,SL.mil].filter(Boolean).join('  ')],['CLIENT',m.client||''],['JOB NO.',m.job||''],['SCALE','1:'+sc+' @ A3'],['DATE',new Date().toLocaleDateString('en-GB')],['DRAWN BY',m.drawn||SET.drawn||''],['CHECKED BY',m.checked||SET.checked||'']];
+  const tb=[['TITLE',(SL.title||S.name||'Site layout')],['SITE',m.site||''],['ELR / MILEAGE',[SL.elr,SL.mil].filter(Boolean).join('  ')],['CLIENT',m.client||''],['JOB NO.',m.job||''],['SCALE','1:'+sc+' @ '+SZ],['DATE',new Date().toLocaleDateString('en-GB')],['DRAWN BY',m.drawn||SET.drawn||''],['CHECKED BY',m.checked||SET.checked||'']];
   for(const [a,v] of tb){pdf.setFont('helvetica','bold');pdf.setFontSize(6.5);pdf.text(a,x0,ty);pdf.setFont('helvetica',a==='TITLE'?'bold':'normal');pdf.setFontSize(a==='TITLE'?9:8.5);const l=pdf.splitTextToSize(String(v),CW-30);pdf.text(l.slice(0,2),x0+24,ty);ty+=5.2*Math.min(2,l.length||1)}
   pdf.line(PX,PH-M-14,PW-M,PH-M-14);pdf.setFont('helvetica','bold');pdf.setFontSize(6.5);pdf.text('DRAWING No.',x0,PH-M-10);pdf.text('REV',PW-M-18,PH-M-10);pdf.setFontSize(11);pdf.text(SL.dwg||'—',x0,PH-M-4);pdf.setFontSize(14);pdf.text(SL.rev||'',PW-M-18,PH-M-3.5);
   const blob=pdf.output('blob'),fn=((SL.dwg?SL.dwg+' '+(SL.rev||'')+' ':'')+(S.name||'Site layout')).replace(/[^\w\- ]+/g,'').trim()+'.pdf',img=cnv.toDataURL('image/jpeg',.7);

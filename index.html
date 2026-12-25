@@ -275,8 +275,13 @@ const UC={base:{n:'Base',d:600,ws:[150,300,400,450,500,600,800,900,1000]},wall:{
   dw:{n:'Dishwasher',d:600,ws:[450,600],app:1},wm:{n:'Washer',d:600,ws:[600],app:1},ff:{n:'Fridge freezer',d:600,ws:[600,900],app:1},
   wardrobe:{n:'Wardrobe',d:600,ws:[450,500,600,900,1000,1200],tall:1,furn:1},drawers:{n:'Drawer unit',d:500,ws:[400,450,500,600,800,1000],furn:1},
   cupb:{n:'Cupboard unit',d:500,ws:[300,400,450,500,600,800],furn:1},bedside:{n:'Bedside',d:400,ws:[400,450,500],furn:1},
-  dress:{n:'Dressing table',d:450,ws:[800,1000,1200],furn:1},bridge:{n:'Overhead / bridging',d:350,ws:[600,800,900,1000,1200],furn:1,high:1}};
-const UT={base:'',wall:'W',tall:'T',sink:'Sink',hob:'Hob',oven:'Ov',dw:'DW',wm:'WM',ff:'FF',wardrobe:'WR',drawers:'DR',cupb:'CB',bedside:'BS',dress:'DT',bridge:'OH'};
+  dress:{n:'Dressing table',d:450,ws:[800,1000,1200],furn:1},bridge:{n:'Overhead / bridging',d:350,ws:[600,800,900,1000,1200],furn:1,high:1},
+  wc:{n:'Toilet (WC)',d:650,ws:[360,400,450,500],bath:1},wcb:{n:'Back-to-wall WC',d:520,ws:[360,400,450,500],bath:1},basin:{n:'Basin',d:450,ws:[450,500,550,600],bath:1},
+  vanity:{n:'Vanity basin unit',d:450,ws:[500,600,800,1000,1200],bath:1},bath:{n:'Bath',d:700,ws:[1500,1600,1700,1800],bath:1},
+  shower:{n:'Shower (tray + enclosure)',d:800,ws:[760,800,900,1000,1200],bath:1},walkin:{n:'Walk-in shower',d:800,ws:[1200,1400,1500,1600,1700],bath:1},
+  wetroom:{n:'Wet room shower area',d:1200,ws:[900,1000,1200,1500],bath:1},urinal:{n:'Urinal',d:350,ws:[400,450],bath:1},bidet:{n:'Bidet',d:550,ws:[360,400],bath:1},
+  stair:{n:'Stairs (straight)',d:900,ws:[2400,2700,3000,3300,3600],stair:1,tall:1},stairw:{n:'Stairs with winders',d:900,ws:[2400,2700,3000,3300],stair:1,tall:1},landing:{n:'Landing',d:900,ws:[900,1000,1200],stair:1}};
+const UT={base:'',wall:'W',tall:'T',sink:'Sink',hob:'Hob',oven:'Ov',dw:'DW',wm:'WM',ff:'FF',wardrobe:'WR',drawers:'DR',cupb:'CB',bedside:'BS',dress:'DT',bridge:'OH',wc:'WC',wcb:'WC',basin:'Basin',vanity:'Van',bath:'Bath',shower:'Shwr',walkin:'Walk-in',wetroom:'Wet rm',urinal:'Ur',bidet:'Bidet',stair:'Stairs',stairw:'Stairs',landing:'Landing'};
 const layer=k=>k==='wall'||UC[k]?.high?[1]:UC[k]?.tall?[0,1]:[0];
 let lastU={k:'base',w:600};
 function wallInfo(w){const dx=w.x2-w.x1,dy=w.y2-w.y1,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;let [nx,ny]=labelDir(w);
@@ -613,6 +618,19 @@ function draw(){FC=null;try{REF=PR?PR.ref:refsMake()}catch(e){REF=new Map()}
       const nd=Math.max(1,Math.round(u.w/500));ctx.lineWidth=.8;ctx.beginPath();for(let i=1;i<nd;i++){const t=i/nd;ctx.moveTo(P[3][0]+(P[2][0]-P[3][0])*t,P[3][1]+(P[2][1]-P[3][1])*t);ctx.lineTo(P[3][0]+(P[2][0]-P[3][0])*t-(vx/vl)*5,P[3][1]+(P[2][1]-P[3][1])*t-(vy/vl)*5)}ctx.stroke();ctx.lineWidth=1.2}
     if(u.k==='bridge'){ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(...P[0]);ctx.lineTo(...P[2]);ctx.stroke();ctx.setLineDash([])}
     if(u.k==='sink'){const r=Math.min(ul,vl)*.32;ctx.beginPath();ctx.roundRect(cx-r*1.2,cy-r,r*2.4,r*2,r*.4);ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,2,0,7);ctx.stroke()}
+    if(UC[u.k].stair){const Q=(a,b)=>[P[0][0]+ux*a+vx*b,P[0][1]+uy*a+vy*b],ln=(a,b,c,d)=>{ctx.beginPath();ctx.moveTo(...Q(a,b));ctx.lineTo(...Q(c,d));ctx.stroke()};ctx.save();ctx.lineWidth=1;
+      if(u.k!=='landing'){const n=Math.max(2,Math.round(u.w/225)),wind=u.k==='stairw',st=wind?Math.min(3,n-1):0;for(let i=1;i<n;i++){const a=i/n;if(wind&&i<=st)ln(0,0,a,1);else ln(a,0,a,1)}
+        const up=u.rev?-1:1,a0=up>0?.08:.92,a1=up>0?.92:.08;ln(a0,.5,a1,.5);const [hx,hy]=Q(a1,.5),[bx,by]=Q(a1-up*.06,.36),[cx2,cy2]=Q(a1-up*.06,.64);ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(hx,hy);ctx.lineTo(cx2,cy2);ctx.stroke();
+        const [tx,ty]=Q(a0,.5);ctx.fillStyle='#cfe6ff';ctx.font='700 11px "Hanken Grotesk",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('UP',tx+(vx/vl)*0,ty-(vy/vl)*0-10)}
+      else{ctx.setLineDash([4,3]);ln(0,0,1,1);ln(1,0,0,1);ctx.setLineDash([])}ctx.restore()}
+    if(UC[u.k].bath){const Q=(a,b)=>[P[0][0]+ux*a+vx*b,P[0][1]+uy*a+vy*b],ang=Math.atan2(uy,ux),ell=(a,b,ra,rb)=>{const [ex,ey]=Q(a,b);ctx.beginPath();ctx.ellipse(ex,ey,Math.max(1,ul*ra),Math.max(1,vl*rb),ang,0,7);ctx.stroke()},ln=(a,b,c,d)=>{ctx.beginPath();ctx.moveTo(...Q(a,b));ctx.lineTo(...Q(c,d));ctx.stroke()},rect=(a,b,c,d)=>{ctx.beginPath();[[a,b],[c,b],[c,d],[a,d]].forEach((q,i)=>i?ctx.lineTo(...Q(...q)):ctx.moveTo(...Q(...q)));ctx.closePath();ctx.stroke()};
+      if(u.k==='wc'||u.k==='wcb'){if(u.k==='wc')rect(.1,0,.9,.28);else ln(.1,.08,.9,.08);ell(.5,u.k==='wc'?.62:.55,.36,u.k==='wc'?.34:.4)}
+      if(u.k==='basin'||u.k==='vanity'){ell(.5,.55,u.k==='vanity'?Math.min(.35,250/u.w):.4,.33);const [tx,ty]=Q(.5,.14);ctx.beginPath();ctx.arc(tx,ty,2,0,7);ctx.stroke()}
+      if(u.k==='bidet'){ell(.5,.55,.38,.4);const [tx,ty]=Q(.5,.14);ctx.beginPath();ctx.arc(tx,ty,2,0,7);ctx.stroke()}
+      if(u.k==='urinal'){ell(.5,.45,.4,.42)}
+      if(u.k==='bath'){const [a,b]=Q(.06,.1),[c,d]=Q(.94,.9);ctx.save();ctx.translate((a+c)/2,(b+d)/2);ctx.rotate(ang);ctx.beginPath();ctx.roundRect(-ul*.44,-vl*.4,ul*.88,vl*.8,Math.min(ul,vl)*.25);ctx.stroke();ctx.restore();const [wx,wy]=Q(.14,.5);ctx.beginPath();ctx.arc(wx,wy,2.5,0,7);ctx.stroke()}
+      if(u.k==='shower'||u.k==='walkin'||u.k==='wetroom'){ctx.save();ctx.lineWidth=.8;ln(0,0,1,1);ln(1,0,0,1);ctx.restore();const [wx,wy]=Q(.5,.5);ctx.beginPath();ctx.arc(wx,wy,3,0,7);ctx.stroke();
+        if(u.k==='walkin'){ctx.save();ctx.lineWidth=3;ln(0,1,.62,1);ctx.restore()}if(u.k==='shower'){ctx.save();ctx.lineWidth=2.5;ln(0,1,1,1);ctx.restore()}if(u.k==='wetroom'){ctx.save();ctx.setLineDash([4,3]);rect(0,0,1,1);ctx.restore()}}}
     if(u.k==='hob'){const r=Math.min(ul,vl)*.13;for(const a of [-1,1])for(const b of [-1,1]){ctx.beginPath();ctx.arc(cx+a*ul*.2,cy+b*vl*.2,r,0,7);ctx.stroke()}}
     const t=PR&&PR.ref.get(u)?PR.ref.get(u):(RF(u)||(UT[u.k]||''))+' '+(S.unit==='mm'?u.w:fmt(u.w));ctx.font='600 12px "Hanken Grotesk",sans-serif';
     if(ctx.measureText(t).width<Math.max(ul,vl)-4&&u.k!=='hob'&&u.k!=='sink'){ctx.fillStyle=on?'#ff5c8a':wl?'#8fd3ff':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -1192,17 +1210,17 @@ function openUGap(ug){const {w,f,ly,gp}=ug,[nA,nB]=sides(w),cur=gp.s1-gp.s0;
 }
 function above(u){return S.units.find(v=>v.k==='wall'&&v.wall===u.wall&&(v.f||0)===(u.f||0)&&v.s<u.s+u.w-1&&v.s+v.w>u.s+1)}
 function openUnit(u,isNew){
-  let cat=UC[u.k].furn?'furn':u.k==='wall'?'wall':u.k==='tall'?'tall':UC[u.k].app?'app':'base',k=u.k,wv=u.w;
-  const CATS={base:['base'],wall:['wall'],tall:['tall'],app:['sink','hob','oven','dw','wm','ff'],furn:['wardrobe','drawers','cupb','bedside','dress','bridge']};
-  open(`<h2>${isNew?'Add unit':(refsMake().get(u)||'')+' · '+UC[u.k].n+(u.k==='base'||u.k==='wall'||u.k==='tall'?' unit':'')+' '+u.w}</h2><p>Standard UK sizes in mm. Kitchen base 600 deep, wall units 320. Wardrobes 600 deep, drawers and cupboards 500.${isNew?'':' Drag it on the plan to move it.'}</p>
-  <div class="seg" id="uc" ${isNew?'':'hidden'} style="grid-template-columns:repeat(5,minmax(0,1fr))">${[['base','Base'],['wall','Wall'],['tall','Tall'],['app','Appl.'],['furn','Bedroom']].map(([c,n])=>`<button data-c="${c}">${n}</button>`).join('')}</div>
+  let cat=UC[u.k].stair?'stair':UC[u.k].bath?'bath':UC[u.k].furn?'furn':u.k==='wall'?'wall':u.k==='tall'?'tall':UC[u.k].app?'app':'base',k=u.k,wv=u.w;
+  const CATS={base:['base'],wall:['wall'],tall:['tall'],app:['sink','hob','oven','dw','wm','ff'],furn:['wardrobe','drawers','cupb','bedside','dress','bridge'],bath:['wc','wcb','basin','vanity','bath','shower','walkin','wetroom','urinal','bidet'],stair:['stair','stairw','landing']};
+  open(`<h2>${isNew?'Add unit':(refsMake().get(u)||'')+' · '+UC[u.k].n+(u.k==='base'||u.k==='wall'||u.k==='tall'?' unit':'')+' '+u.w}</h2><p>Standard UK sizes in mm. Kitchen base 600 deep, wall units 320. Wardrobes 600 deep, drawers and cupboards 500. Bathroom: WC 650, basin 450, bath 700, shower tray 800. Stairs: width is the length of the flight along the wall, depth is the stair width (usually 900); tap Flip to swap which end is up.${isNew?'':' Drag it on the plan to move it.'}</p>
+  <div class="seg" id="uc" ${isNew?'':'hidden'} style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['base','Base'],['wall','Wall'],['tall','Tall'],['app','Appl.'],['furn','Bedroom'],['bath','Bathroom'],['stair','Stairs']].map(([c,n])=>`<button data-c="${c}">${n}</button>`).join('')}</div>
   <div id="uk" class="chips"></div><div id="uw" class="chips"></div>
   <div class="one" ${isNew?'':''}><label>Spec note<input class="big" id="usn" style="font-size:17px" placeholder="e.g. soft-close, handleless, 1.5 bowl sink"></label></div>
   <div class="two"><label>Custom width (mm)<input class="big" id="cw" inputmode="decimal" autocomplete="off" placeholder="e.g. 350"></label>
   <label>Depth (mm)<input class="big" id="cd" inputmode="decimal" autocomplete="off" value="${isNew?'':u.d||''}" placeholder="${UC[u.k].d}"></label></div>
   <div class="row"><button class="go" id="ok">${isNew?'Add unit':'Save size'}</button>${isNew?'':'<button id="nx">Add next →</button>'}</div>
   ${!isNew&&u.k!=='wall'&&!UC[u.k].furn?`<div class="row"><button id="ab">${above(u)?'Edit wall unit above':'Add wall unit above'}</button></div>`:''}
-  <div class="row">${S.walls.find(w=>w.id===u.wall)?.room?'':'<button id="fl">Other side of wall</button>'}${isNew?'':'<button class="bad" id="del">Delete</button>'}</div>`);
+  <div class="row">${UC[u.k].stair&&u.k!=='landing'?'<button id="srev">Swap which end is up</button>':''}${S.walls.find(w=>w.id===u.wall)?.room?'':'<button id="fl">Other side of wall</button>'}${isNew?'':'<button class="bad" id="del">Delete</button>'}</div>`);
   const $=id=>document.getElementById(id);
   document.getElementById('usn').value=u.note||'';
   function paint(){for(const b of document.querySelectorAll('#uc button'))b.setAttribute('aria-pressed',b.dataset.c===cat);
@@ -1222,6 +1240,7 @@ function openUnit(u,isNew){
     snap();const v={id:S.nid++,wall:u.wall,k:'wall',w:UC.wall.ws.includes(u.w)?u.w:600,d:UC.wall.d,s:u.s,f:u.f};S.units.push(v);fitUnit(v);lastU={k:'wall',w:v.w};save();sel={k:'unit',o:v};draw();openUnit(v,false)};
   const nx=$('nx');if(nx)nx.onclick=()=>{if(!commit())return;const v={id:S.nid++,wall:u.wall,k:u.k,w:u.w,d:u.d,s:u.s+u.w,f:u.f};S.units.push(v);fitUnit(v);save();sel={k:'unit',o:v};draw();openUnit(v,false)};
   const fl=$('fl');if(fl)fl.onclick=()=>{u.f=u.f?0:1;if(!isNew)save();draw()};
+  const sr=$('srev');if(sr)sr.onclick=()=>{u.rev=!u.rev;if(!isNew)save();draw()};
   const dl=$('del');if(dl)dl.onclick=()=>{snap();S.units=S.units.filter(x=>x!==u);save();close()};
 }
 function openItem(it,isNew,orig,szIn){if(orig){const view0=it;it=orig;var pre=view0}let k=pre?pre.k:it.k;const groups=[...new Set(Object.values(EL).map(e=>e.g))];
@@ -1313,7 +1332,7 @@ function loadJsPDF(){return new Promise((ok,no)=>{if(window.jspdf)return ok(wind
   sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>ok(window.jspdf.jsPDF);sc.onerror=()=>no(new Error('load'));document.head.appendChild(sc)})}
 function refsMake(){const ref=refsItems();S.walls.forEach((w,i)=>{let n=i,t='';do{t=String.fromCharCode(65+n%26)+t;n=Math.floor(n/26)-1}while(n>=0);ref.set(w,t)});
   let d=0,wn=0;for(const o of S.ops)ref.set(o,o.type==='window'?'W'+String(++wn).padStart(2,'0'):'D'+String(++d).padStart(2,'0'));
-  let kc=0,fc=0;for(const w of S.walls)for(const u of S.units.filter(u=>u.wall===w.id).sort((a,b)=>a.s-b.s))ref.set(u,UC[u.k]?.furn?'F-'+String(++fc).padStart(2,'0'):'K-'+String(++kc).padStart(2,'0'));return ref}
+  let kc=0,fc=0,bc=0,sc2=0;for(const w of S.walls)for(const u of S.units.filter(u=>u.wall===w.id).sort((a,b)=>a.s-b.s))ref.set(u,UC[u.k]?.stair?'ST-'+String(++sc2).padStart(2,'0'):UC[u.k]?.bath?'S-'+String(++bc).padStart(2,'0'):UC[u.k]?.furn?'F-'+String(++fc).padStart(2,'0'):'K-'+String(++kc).padStart(2,'0'));return ref}
 function renderSheet(pxW,pxH,dpr,pxPerMm,thumb){const mg=thumb?20:170;
   const pts=ends().concat(S.notes.map(n=>[n.x,n.y]));if(!pts.length)return null;
   for(const u of S.units){const g=unitGeo(u);if(g)pts.push(...g.pts)}
@@ -1328,7 +1347,7 @@ function renderSheet(pxW,pxH,dpr,pxPerMm,thumb){const mg=thumb?20:170;
   for(let i=0;i<D.length;i+=4){const L=Math.max(D[i],D[i+1],D[i+2]),v=L<=70?255:Math.max(0,255-(L-70)*1.38);D[i]=D[i+1]=D[i+2]=v}
   x.putImageData(im,0,0);draw();return {url:c.toDataURL('image/jpeg',.92),scale:S1,ref}}
 // ---------- Wall elevations ----------
-const UH={wardrobe:[0,2250],drawers:[0,750],cupb:[0,750],bedside:[0,550],dress:[0,750],bridge:[1850,2250],base:[0,900],sink:[0,900],hob:[0,900],dw:[0,900],wm:[0,900],wall:[1440,2160],tall:[0,2150],oven:[0,2150],ff:[0,2150]};
+const UH={wardrobe:[0,2250],drawers:[0,750],cupb:[0,750],bedside:[0,550],dress:[0,750],bridge:[1850,2250],wc:[0,800],wcb:[0,800],basin:[0,850],vanity:[0,850],bath:[0,550],shower:[0,2000],walkin:[0,2000],wetroom:[0,2000],urinal:[0,1050],bidet:[0,400],stair:[0,2600],stairw:[0,2600],landing:[0,2600],base:[0,900],sink:[0,900],hob:[0,900],dw:[0,900],wm:[0,900],wall:[1440,2160],tall:[0,2150],oven:[0,2150],ff:[0,2150]};
 // A run = collinear, connected wall sections seen from one side, drawn as one elevation
 function faceN(w,f){const g=wallInfo(w);return f?[-g.ix,-g.iy]:[g.ix,g.iy]}
 function faceRoomKey(w,f){const n=faceN(w,f),R=roomHere((w.x1+w.x2)/2+n[0]*3,(w.y1+w.y2)/2+n[1]*3,null,1);return R?R.key:null}
@@ -1348,7 +1367,7 @@ function elevDataRun(run){const w0=run[0].w,g0=wallInfo(w0),n=faceN(w0,run[0].f)
     for(const o of S.ops.filter(o=>o.wall===w.id)){const G=opGeo(o);if(!G)continue;const len=o.len??G.ow/sc,a=o.a!=null&&(w.len!=null||w.auto!=null)?o.a:(G.c-G.ow/2)/sc;
       const win=o.type==='window',h=o.h??o.eh??(win?1200:2040),b=win?(o.sill??(o.bulk!=null?H-o.bulk-h:(o.esill??900))):0,x0=xOf(a),x1=xOf(a+len);
       E.push({k:'op',o,x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0:b,y1:b+h,est:o.len==null||o.h==null||o.est||(win&&o.sill==null&&o.bulk==null),xOf,sOf})}
-    for(const u of S.units.filter(u=>u.wall===w.id&&(u.f?1:0)===face)){const [y0,y1]=UH[u.k]||[0,900],x0=xOf(u.s),x1=xOf(u.s+u.w);E.push({k:'unit',o:u,x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,xOf,sOf})}
+    for(const u of S.units.filter(u=>u.wall===w.id&&(u.f?1:0)===face)){let [y0,y1]=UH[u.k]||[0,900];if(UC[u.k]?.stair)y1=Math.min(y1,(w.ch||CEIL())-50);const x0=xOf(u.s),x1=xOf(u.s+u.w);E.push({k:'unit',o:u,x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,xOf,sOf})}
     for(const it of S.items.filter(i=>i.wall===w.id&&(i.f?1:0)===face)){const El=EL[it.k];if(!El)continue;const z=it.sz||El.sz||{w:/^(ds|sw2|fs)$/.test(it.k)?146:86,h:86},cx=xOf(it.s),cy=it.h??(H-z.h/2);
       E.push({k:'item',o:it,x0:cx-z.w/2,x1:cx+z.w/2,y0:cy-z.h/2,y1:cy+z.h/2,cx,cy,xOf,sOf})}}
   const R=roomHere((w0.x1+w0.x2)/2+n[0]*3,(w0.y1+w0.y2)/2+n[1]*3,null,1);
@@ -1377,6 +1396,18 @@ function drawElev(ctx,D,W,Hp,o){const u=o.u||1,P=o.print,col=P?{ln:'#000',wall:'
       else{const tp=y1+Math.min(30*k,hgt*.06),bt=y0-Math.min(60*k,hgt*.1);hd(x0,tp,x1,tp);hd(x0,bt,x1,bt);const nd=Math.max(1,Math.round(u2.w/500));for(let i=1;i<nd;i++)hd(x0+wdt*i/nd,tp,x0+wdt*i/nd,bt);
         if(u2.k==='dress'){const yy=tp+(bt-tp)*.25;hd(x0,yy,x1,yy)}}
       ctx.stroke();ctx.fillStyle=on?'#ff5c8a':col.txt;ctx.font=F(700,11);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(RF(u2)||UC[u2.k].n,(x0+x1)/2,u2.k==='wardrobe'?Y(1650):(y0+y1)/2);
+      HIT.push({x0,y0:y1,x1,y1:y0,t:'unit',o:u2,e});continue}
+    if(UC[u2.k]?.stair){ctx.lineWidth=.9*u;ctx.beginPath();const wd=x1-x0;if(u2.k!=='landing'){const n=Math.max(2,Math.round(u2.w/225)),rh=(y0-y1)/n,rv=!!u2.rev;let px=rv?x1:x0,py=y0;ctx.moveTo(px,py);for(let i=0;i<n;i++){py-=rh;ctx.lineTo(px,py);px+=(rv?-1:1)*wd/n;ctx.lineTo(px,py)}ctx.moveTo(rv?x1:x0,y0);ctx.lineTo(rv?x0:x1,y1)}else{ctx.moveTo(x0,y1+(y0-y1)*.02);ctx.lineTo(x1,y1+(y0-y1)*.02)}ctx.stroke();
+      ctx.fillStyle=on?'#ff5c8a':col.txt;ctx.font=F(700,11);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(RF(u2)||UC[u2.k].n,(x0+x1)/2,(y0+y1)/2);HIT.push({x0,y0:y1,x1,y1:y0,t:'unit',o:u2,e});continue}
+    if(UC[u2.k]?.bath){ctx.lineWidth=.9*u;ctx.beginPath();const hd=(ax,ay,bx,by)=>{ctx.moveTo(ax,ay);ctx.lineTo(bx,by)},wd=x1-x0,k2=u2.k;
+      if(k2==='wc'||k2==='wcb'){hd(x0,Y(400),x1,Y(400));if(k2==='wcb')hd(x0,Y(800),x1,Y(800));else{ctx.rect(x0+wd*.1,Y(800),wd*.8,Y(420)-Y(800))}}
+      else if(k2==='basin'){ctx.rect(x0,Y(850),wd,Y(700)-Y(850));hd(x0+wd*.4,Y(700),x0+wd*.4,Y(0));hd(x0+wd*.6,Y(700),x0+wd*.6,Y(0))}
+      else if(k2==='vanity'){hd(x0,Y(780),x1,Y(780));if(u2.w>=800)hd((x0+x1)/2,Y(780),(x0+x1)/2,Y(100));hd(x0,Y(100),x1,Y(100))}
+      else if(k2==='bath'){hd(x0,Y(500),x1,Y(500));hd(x0+wd*.02,Y(50),x1-wd*.02,Y(50))}
+      else if(k2==='shower'||k2==='walkin'||k2==='wetroom'){hd(x0,Y(60),x1,Y(60));ctx.setLineDash([5*u,4*u]);for(let i=1;i<4;i++)hd(x0+wd*i*.22,Y(1900),x0+wd*(i*.22+.12),Y(1500));ctx.setLineDash([])}
+      else if(k2==='urinal'){ctx.rect(x0+wd*.1,Y(1050),wd*.8,Y(610)-Y(1050))}
+      else if(k2==='bidet'){hd(x0,Y(250),x1,Y(250))}
+      ctx.stroke();ctx.fillStyle=on?'#ff5c8a':col.txt;ctx.font=F(700,11);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(RF(u2)||UC[u2.k].n,(x0+x1)/2,(k2==='shower'||k2==='walkin'||k2==='wetroom')?Y(1000):(y0+y1)/2);
       HIT.push({x0,y0:y1,x1,y1:y0,t:'unit',o:u2,e});continue}
     const base=e.y0===0&&e.y1<=900;if(base){ctx.beginPath();ctx.moveTo(x0,Y(150));ctx.lineTo(x1,Y(150));ctx.moveTo(x0,Y(870));ctx.lineTo(x1,Y(870));ctx.stroke()}
     if(u2.w>=800){ctx.setLineDash([4*u,3*u]);ctx.beginPath();ctx.moveTo((x0+x1)/2,base?Y(150):y0);ctx.lineTo((x0+x1)/2,base?Y(870):y1);ctx.stroke();ctx.setLineDash([])}
@@ -1633,7 +1664,7 @@ async function exportPDF(){
   if(S.ops.length){head('DOOR & WINDOW SCHEDULE ('+UN+')');const ws=[11,40,24,9,PWd-88];col(['Ref','Type','W × H','Wall','Position'],ws,1);
     for(const [gk,go] of grp(S.ops,o=>roomOf('op',o,RL))){sub(gk);for(const o of go){const w=S.walls.find(x=>x.id===o.wall),sd=w?sides(w):['',''];
       col([ref.get(o),OPN[o.type]+(handOf(o)?' ('+handOf(o)+')':''),F(o.len)+' × '+F(o.h),w?ref.get(w):'',(o.a!=null?sd[0][0]+' '+(o.est?'≈':'')+F(o.a):'')+(o.b!=null?'  '+sd[1][0]+' '+(o.est?'≈':'')+F(o.b):'')],ws)}}y+=3}
-  if(S.units.length){head((S.units.some(u=>UC[u.k].furn)?S.units.some(u=>!UC[u.k].furn)?'UNITS SCHEDULE - KITCHEN & FITTED FURNITURE':'FITTED FURNITURE SCHEDULE':'KITCHEN SCHEDULE')+' ('+UN+')');const ws=[10,PWd-14];col(['Wall','Units in order (width × depth) and gaps'],ws,1);
+  if(S.units.length){head((()=>{const hb=S.units.some(u=>UC[u.k].bath),hf=S.units.some(u=>UC[u.k].furn),hk=S.units.some(u=>!UC[u.k].furn&&!UC[u.k].bath&&!UC[u.k].stair),hs=S.units.some(u=>UC[u.k].stair),p=[hk&&'KITCHEN',hf&&'FITTED FURNITURE',hb&&'BATHROOM / SANITARYWARE',hs&&'STAIRS'].filter(Boolean);return p.length>1?'UNITS SCHEDULE - '+p.join(' & '):hs?'STAIRS SCHEDULE':hb?'SANITARYWARE SCHEDULE':hf?'FITTED FURNITURE SCHEDULE':'KITCHEN SCHEDULE'})()+' ('+UN+')');const ws=[10,PWd-14];col(['Wall','Units in order (width × depth) and gaps'],ws,1);
     const KW=S.walls.filter(w=>S.units.some(u=>u.wall===w.id));for(const [gk,gw] of grp(KW,w=>roomOf('unit',S.units.find(u=>u.wall===w.id),RL))){sub(gk);for(const w of gw){const us=S.units.filter(u=>u.wall===w.id).sort((a,b)=>a.s-b.s);if(!us.length)continue;
       for(const ly of [0,1]){const L=us.filter(u=>inLy(u,ly)&&!(ly===1&&UC[u.k].tall));if(!L.length)continue;
         const gp=[];for(const f of [0,1])gp.push(...unitGaps(w,f,ly));const txt=L.map(u=>ref.get(u)+' '+UC[u.k].n+' '+u.w+'×'+(u.d||'')).join(', ')+(gp.length?'  | gaps: '+gp.map(g=>Math.round(g.s1-g.s0)).join(', '):'');
